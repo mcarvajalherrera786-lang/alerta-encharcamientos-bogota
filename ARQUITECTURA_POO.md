@@ -3,7 +3,7 @@
 Documento técnico del **Sistema de Alerta de Encharcamientos y Rutas Seguras —
 Bogotá D.C.** Describe con precisión las clases del dominio, sus atributos
 privados y protegidos, sus métodos, las relaciones de herencia, composición y
-dependencia, y las fórmulas geodesias y de enrutamiento implementadas.
+dependencia, y las fórmulas geodésicas y de enrutamiento implementadas.
 
 > **Fuente de verdad:** el código de `src/domain/` y la capa de aplicación
 > `src/data/bogotaGeoData.ts`. Si este documento y el código difieren, el código
