@@ -28,7 +28,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
-import { MapView } from './components/MapView';
+import { MapView, type VistaMapa } from './components/MapView';
 import {
   obtenerRepositorioGeoespacial,
   type NuevoReporteCiudadano,
@@ -50,6 +50,58 @@ type TipoEventoFormulario = 'encharcamiento' | 'sumidero' | 'desbordamiento';
 type VistaModal = 'reporte' | 'arquitectura' | null;
 type DetalleRuta = 'segura' | 'tradicional';
 type FiltroEventos = 'todos' | 'activos' | 'resueltos';
+type LocalidadMapa =
+  | 'todas'
+  | 'kennedy'
+  | 'fontibon'
+  | 'puente-aranda'
+  | 'suba';
+
+interface LocalidadConfig {
+  readonly id: LocalidadMapa;
+  readonly etiqueta: string;
+  readonly latitud: number;
+  readonly longitud: number;
+  readonly zoom: number;
+}
+
+const LOCALIDADES: readonly LocalidadConfig[] = [
+  {
+    id: 'todas',
+    etiqueta: 'Todas',
+    latitud: 4.665,
+    longitud: -74.1,
+    zoom: 12,
+  },
+  {
+    id: 'kennedy',
+    etiqueta: 'Kennedy',
+    latitud: 4.628,
+    longitud: -74.135,
+    zoom: 14,
+  },
+  {
+    id: 'fontibon',
+    etiqueta: 'Fontibón',
+    latitud: 4.676,
+    longitud: -74.145,
+    zoom: 14,
+  },
+  {
+    id: 'puente-aranda',
+    etiqueta: 'Puente Aranda',
+    latitud: 4.635,
+    longitud: -74.105,
+    zoom: 14,
+  },
+  {
+    id: 'suba',
+    etiqueta: 'Suba',
+    latitud: 4.715,
+    longitud: -74.075,
+    zoom: 14,
+  },
+];
 
 const VELOCIDAD_PROMEDIO_KMH = 22;
 const MINUTOS_POR_EVENTO_ACTIVO = 2;
@@ -240,6 +292,9 @@ export function App() {
   const [destinoId, setDestinoId] = useState('calle26-100');
   const [detalleRuta, setDetalleRuta] = useState<DetalleRuta>('segura');
   const [filtroEventos, setFiltroEventos] = useState<FiltroEventos>('activos');
+  const [localidadMapa, setLocalidadMapa] =
+    useState<LocalidadMapa>('todas');
+  const [vistaMapa, setVistaMapa] = useState<VistaMapa | null>(null);
 
   const [vistaModal, setVistaModal] = useState<VistaModal>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -337,7 +392,19 @@ export function App() {
     return eventos;
   }, [eventos, eventosActivos, eventosResueltos, filtroEventos]);
 
+  const mismoPunto = Boolean(
+    puntoOrigen &&
+      puntoDestino &&
+      (puntoOrigen.id === puntoDestino.id ||
+        (origen.latitud === destino.latitud &&
+          origen.longitud === destino.longitud)),
+  );
+
   const metricas = useMemo(() => {
+    if (mismoPunto) {
+      return null;
+    }
+
     const segura = calcularMetricas(rutaSegura);
     const tradicional = calcularMetricas(rutaCorta);
 
@@ -362,7 +429,7 @@ export function App() {
       diferenciaDistancia,
       coinciden,
     };
-  }, [rutaSegura, rutaCorta]);
+  }, [rutaSegura, rutaCorta, mismoPunto]);
 
   const rutaDetalle = detalleRuta === 'segura' ? rutaSegura : rutaCorta;
 
@@ -393,6 +460,39 @@ export function App() {
   const intercambiarPuntos = () => {
     setOrigenId(puntoDestino?.id ?? '');
     setDestinoId(puntoOrigen?.id ?? '');
+  };
+
+  const seleccionarLocalidad = (id: LocalidadMapa) => {
+    const localidad =
+      LOCALIDADES.find((item) => item.id === id) ?? LOCALIDADES[0];
+
+    setLocalidadMapa(id);
+    setVistaMapa({
+      id: `${localidad.id}-${Date.now()}`,
+      latitud: localidad.latitud,
+      longitud: localidad.longitud,
+      zoom: localidad.zoom,
+    });
+  };
+
+  const confirmarRutas = () => {
+    if (mismoPunto) {
+      setToast(
+        'El origen y el destino son el mismo punto. Elige dos lugares distintos para calcular una ruta.',
+      );
+      return;
+    }
+
+    if (!metricas) {
+      setToast(
+        'No encontramos una ruta posible entre esos puntos. Prueba con otro origen y destino.',
+      );
+      return;
+    }
+
+    setToast(
+      `Rutas calculadas: ${formatearDistancia(metricas.tradicional.distanciaMetros)} por la tradicional y ${formatearDistancia(metricas.segura.distanciaMetros)} por la segura.`,
+    );
   };
 
   const alternarEvento = (evento: EventoHidrico) => {
@@ -520,7 +620,7 @@ export function App() {
 
   const reiniciarRed = () => {
     const confirmado = window.confirm(
-      'Se descartarán los reportes y cambios de esta sesión. ¿Restaurar la red inicial?',
+      'Se borrarán los reportes y cambios guardados en este navegador y se restaurará la red inicial de Bogotá. ¿Deseas continuar?',
     );
 
     if (!confirmado) {
@@ -528,8 +628,19 @@ export function App() {
     }
 
     repositorio.reiniciar();
+    setOrigenId('aeropuerto');
+    setDestinoId('calle26-100');
     setFiltroEventos('activos');
-    setToast('Red inicial restaurada y almacenamiento actualizado.');
+    setLocalidadMapa('todas');
+    setVistaMapa({
+      id: `todas-${Date.now()}`,
+      latitud: 4.665,
+      longitud: -74.1,
+      zoom: 12,
+    });
+    setToast(
+      'Datos iniciales de Bogotá restaurados: red vial, eventos y puntos de interés recuperados.',
+    );
   };
 
   return (
@@ -558,6 +669,8 @@ export function App() {
             type="button"
             className="btn btn--ghost"
             onClick={abrirArquitectura}
+            aria-label="Abrir arquitectura POO y geodesia"
+            title="Abrir arquitectura POO y geodesia"
           >
             <BookOpen aria-hidden="true" />
             <span>Arquitectura</span>
@@ -566,6 +679,8 @@ export function App() {
             type="button"
             className="btn btn--primary"
             onClick={abrirReporteManual}
+            aria-label="Reportar un evento hídrico"
+            title="Reportar un evento hídrico"
           >
             <Plus aria-hidden="true" />
             <span>Reportar evento</span>
@@ -575,6 +690,41 @@ export function App() {
 
       <div className="workspace">
         <aside className="sidebar">
+          <details className="quick-guide" open>
+            <summary>
+              <span className="quick-guide__icon">
+                <Compass aria-hidden="true" />
+              </span>
+              <span className="quick-guide__copy">
+                <strong>Cómo usar este sistema</strong>
+                <small>Guía rápida en 3 pasos</small>
+              </span>
+            </summary>
+            <ol className="quick-guide__steps">
+              <li>
+                <b>Consulta puntos críticos</b>
+                <span>
+                  Revisa los tramos amarillos y rojos y los eventos activos del
+                  mapa.
+                </span>
+              </li>
+              <li>
+                <b>Calcula tu ruta segura en lluvias</b>
+                <span>
+                  Elige origen y destino y compara la ruta tradicional con la
+                  segura.
+                </span>
+              </li>
+              <li>
+                <b>Reporta un encharcamiento</b>
+                <span>
+                  Haz clic en el mapa, selecciona el tipo de evento y completa
+                  los datos.
+                </span>
+              </li>
+            </ol>
+          </details>
+
           <section className="panel route-panel">
             <div className="panel__heading">
               <div>
@@ -654,6 +804,15 @@ export function App() {
               <Radio aria-hidden="true" />
               Ambas rutas se dibujan a la vez y se recalculan con cada reporte.
             </p>
+
+            <button
+              type="button"
+              className="btn btn--primary route-calc"
+              onClick={confirmarRutas}
+            >
+              <Route aria-hidden="true" />
+              Calcular ruta
+            </button>
           </section>
 
           <section className="panel result-panel">
@@ -667,7 +826,15 @@ export function App() {
               </span>
             </div>
 
-            {metricas ? (
+            {mismoPunto ? (
+              <div className="empty-state empty-state--info">
+                <Info aria-hidden="true" />
+                <p>
+                  El origen y el destino son el mismo punto. Elige dos lugares
+                  distintos para calcular una ruta.
+                </p>
+              </div>
+            ) : metricas ? (
               <>
                 <div className="route-compare" role="table" aria-label="Comparación de rutas">
                   <div className="route-compare__head" role="row">
@@ -820,16 +987,23 @@ export function App() {
                     })
                   ) : (
                     <div className="empty-state">
-                      <AlertTriangle aria-hidden="true" />
-                      <p>No hay una ruta disponible entre los nodos seleccionados.</p>
+                      <Info aria-hidden="true" />
+                      <p>
+                        No hay tramos para mostrar en esta ruta. Prueba con otro
+                        origen y destino.
+                      </p>
                     </div>
                   )}
                 </div>
               </>
             ) : (
               <div className="empty-state">
-                <AlertTriangle aria-hidden="true" />
-                <p>No hay una ruta disponible entre los nodos seleccionados.</p>
+                <Info aria-hidden="true" />
+                <p>
+                  No encontramos una ruta posible entre esos dos puntos. Prueba
+                  con otro origen y destino o restaura los datos iniciales de
+                  Bogotá.
+                </p>
               </div>
             )}
           </section>
@@ -927,6 +1101,37 @@ export function App() {
               )}
             </div>
           </section>
+
+          <section className="panel data-panel">
+            <div className="panel__heading">
+              <div>
+                <span className="eyebrow">Datos abiertos</span>
+                <h2>Reportes y respaldo</h2>
+              </div>
+            </div>
+            <p className="data-panel__note">
+              Descarga el estado actual de la red o recupera los datos iniciales
+              de Bogotá si el almacenamiento local se borró o quedó con pruebas.
+            </p>
+            <div className="data-panel__actions">
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={reiniciarRed}
+              >
+                <RotateCcw aria-hidden="true" />
+                Restaurar datos iniciales de Bogotá
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={descargarGeoJSON}
+              >
+                <Download aria-hidden="true" />
+                Exportar reportes .geojson
+              </button>
+            </div>
+          </section>
         </aside>
 
         <main className="map-shell">
@@ -938,8 +1143,35 @@ export function App() {
             origen={origen}
             destino={destino}
             puntoReporte={puntoReporte}
+            vistaMapa={vistaMapa}
             onMapClick={manejarClicMapa}
           />
+
+          <div
+            className="locality-filter"
+            role="group"
+            aria-label="Centrar el mapa por localidad"
+          >
+            <span className="locality-filter__label">
+              <MapPin aria-hidden="true" />
+              <span>Localidad</span>
+            </span>
+            <div className="locality-filter__options">
+              {LOCALIDADES.map((localidad) => (
+                <button
+                  key={localidad.id}
+                  type="button"
+                  className={
+                    localidadMapa === localidad.id ? 'is-active' : ''
+                  }
+                  aria-pressed={localidadMapa === localidad.id}
+                  onClick={() => seleccionarLocalidad(localidad.id)}
+                >
+                  {localidad.etiqueta}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="map-hud">
             <div className="map-hud__item">
@@ -961,21 +1193,48 @@ export function App() {
             </div>
           </div>
 
-          <div className="map-legend">
-            <span className="map-legend__title">Malla vial</span>
+          <div
+            className="map-legend"
+            role="group"
+            aria-label="Convenciones del mapa"
+          >
+            <span className="map-legend__title">Convenciones</span>
+            <span className="map-legend__caption">Tramos viales</span>
             <span className="map-legend__row">
               <i className="legend-dot legend-dot--safe" />
-              Pendiente adecuada
+              Vía segura · pendiente adecuada
             </span>
             <span className="map-legend__row">
               <i className="legend-dot legend-dot--warn" />
-              Plana · &lt; 0.5 %
+              Pendiente plana · &lt; 0.5 %
             </span>
             <span className="map-legend__row">
               <i className="legend-dot legend-dot--danger" />
-              Afectado por evento
+              Tramo inundado o afectado
             </span>
-            <span className="map-legend__row map-legend__row--route">
+            <span className="map-legend__caption">Eventos hídricos</span>
+            <div className="map-legend__events">
+              <span className="legend-event legend-event--encharcamiento">
+                <i>
+                  <Droplets aria-hidden="true" />
+                </i>
+                Encharcamiento
+              </span>
+              <span className="legend-event legend-event--sumidero">
+                <i>
+                  <Waves aria-hidden="true" />
+                </i>
+                Sumidero
+              </span>
+              <span className="legend-event legend-event--desbordamiento">
+                <i>
+                  <AlertTriangle aria-hidden="true" />
+                </i>
+                Desbordamiento
+              </span>
+            </div>
+            <span className="map-legend__caption">Rutas calculadas</span>
+            <span className="map-legend__row">
               <i className="legend-line legend-line--tradicional" />
               Ruta tradicional
             </span>
@@ -1338,9 +1597,9 @@ export function App() {
                       <b>TramoVial</b> compone un TransformadorGeodesico para
                       calcular longitud y pendiente; <b>GrafoVialBogota</b>{' '}
                       compone tramos y aristas; <b>RepositorioGeoespacial</b>{' '}
-                      compone el grafo, los eventos y la persistencia en
-                      localStorage. El patrón Strategy separa el costo de cada
-                      modo de ruta.
+                      compone el grafo, los eventos y la persistencia en el
+                      almacenamiento local del navegador. El patrón Strategy
+                      separa el costo de cada modo de ruta.
                     </p>
                     <code>new GrafoVialBogota(tramos, transformador)</code>
                   </article>
@@ -1407,8 +1666,8 @@ export function App() {
                   <h3>Datos abiertos de la sesión</h3>
                   <p>
                     El archivo incluye nodos, tramos, eventos y puntos de
-                    interés con sus cotas y propiedades. Es una
-                    FeatureCollection estándar EPSG:4326.
+                    interés con sus cotas y propiedades. Es una colección de
+                    entidades GeoJSON compatible con EPSG:4326.
                   </p>
                 </div>
                 <div className="arch-export__actions">
@@ -1418,7 +1677,7 @@ export function App() {
                     onClick={reiniciarRed}
                   >
                     <RotateCcw aria-hidden="true" />
-                    Restaurar red
+                    Restaurar datos iniciales de Bogotá
                   </button>
                   <button
                     type="button"
@@ -1426,7 +1685,7 @@ export function App() {
                     onClick={descargarGeoJSON}
                   >
                     <Download aria-hidden="true" />
-                    Descargar .geojson
+                    Exportar reportes .geojson
                   </button>
                 </div>
               </section>

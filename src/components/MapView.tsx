@@ -12,6 +12,13 @@ import {
 import type { TramoVial } from '../domain/red/TramoVial';
 import type { ResultadoRuta } from '../domain/red/GrafoVialBogota';
 
+export interface VistaMapa {
+  readonly id: string;
+  readonly latitud: number;
+  readonly longitud: number;
+  readonly zoom: number;
+}
+
 export interface MapViewProps {
   readonly tramos: TramoVial[];
   readonly eventos: EventoHidrico[];
@@ -20,6 +27,7 @@ export interface MapViewProps {
   readonly origen: Coordenada;
   readonly destino: Coordenada;
   readonly puntoReporte?: Coordenada | null;
+  readonly vistaMapa?: VistaMapa | null;
   readonly onMapClick?: (latitud: number, longitud: number) => void;
 }
 
@@ -129,7 +137,7 @@ function popupEvento(evento: EventoHidrico): string {
       <div class="hidrico-popup__coords">
         <div>
           <span>WGS84 · EPSG:4326</span>
-          <code>${latitud.toFixed(5)}, ${longitud.toFixed(5)} · ${cotaOrto.toFixed(0)} m</code>
+          <code>${latitud.toFixed(5)}, ${longitud.toFixed(5)}</code>
         </div>
         <div>
           <span>MAGNA-SIRGAS · EPSG:9377</span>
@@ -137,6 +145,7 @@ function popupEvento(evento: EventoHidrico): string {
         </div>
       </div>
 
+      <p><b>Cota ortométrica:</b> ${cotaOrto.toFixed(0)} m.s.n.m.</p>
       <p><b>Radio de afectación:</b> ${evento
         .calcularRadioAfectacionMetros()
         .toFixed(0)} m</p>
@@ -172,6 +181,10 @@ function estadoTramo(tramo: TramoVial): {
 function popupTramo(tramo: TramoVial): string {
   const { color, etiqueta } = estadoTramo(tramo);
   const vulnerabilidad = tramo.calcularIndiceVulnerabilidad();
+  const inicio = tramo.nodoInicio;
+  const fin = tramo.nodoFin;
+  const inicioPlano = transformador.aOrigenNacional(inicio);
+  const finPlano = transformador.aOrigenNacional(fin);
 
   return `
     <div class="hidrico-popup">
@@ -180,8 +193,28 @@ function popupTramo(tramo: TramoVial): string {
       </span>
       <h3>${escaparHtml(tramo.nombreVia)}</h3>
       <p><b>Estado:</b> ${escaparHtml(etiqueta)}</p>
+
+      <div class="hidrico-popup__coords">
+        <div>
+          <span>Inicio · WGS84 (EPSG:4326)</span>
+          <code>${inicio.latitud.toFixed(5)}, ${inicio.longitud.toFixed(5)} · Cota ${inicio.cotaOrto.toFixed(0)} m.s.n.m.</code>
+        </div>
+        <div>
+          <span>Inicio · MAGNA-SIRGAS (EPSG:9377)</span>
+          <code>X ${formatoCoordenada.format(inicioPlano.x)} · Y ${formatoCoordenada.format(inicioPlano.y)}</code>
+        </div>
+        <div>
+          <span>Fin · WGS84 (EPSG:4326)</span>
+          <code>${fin.latitud.toFixed(5)}, ${fin.longitud.toFixed(5)} · Cota ${fin.cotaOrto.toFixed(0)} m.s.n.m.</code>
+        </div>
+        <div>
+          <span>Fin · MAGNA-SIRGAS (EPSG:9377)</span>
+          <code>X ${formatoCoordenada.format(finPlano.x)} · Y ${formatoCoordenada.format(finPlano.y)}</code>
+        </div>
+      </div>
+
       <p><b>Longitud plana:</b> ${tramo.longitudMetros.toFixed(0)} m</p>
-      <p><b>Pendiente:</b> ${tramo.pendientePorcentaje.toFixed(2)} %</p>
+      <p><b>Pendiente longitudinal:</b> ${tramo.pendientePorcentaje.toFixed(2)} %</p>
       <p><b>Vulnerabilidad:</b> ${vulnerabilidad} / 100</p>
       <p><b>Eventos activos:</b> ${tramo.eventosActivos.length}</p>
     </div>
@@ -223,6 +256,7 @@ export function MapView({
   origen,
   destino,
   puntoReporte = null,
+  vistaMapa = null,
   onMapClick,
 }: MapViewProps) {
   const contenedorRef = useRef<HTMLDivElement | null>(null);
@@ -254,7 +288,13 @@ export function MapView({
       minZoom: 10,
     }).addTo(mapa);
 
-    L.control.zoom({ position: 'bottomright' }).addTo(mapa);
+    L.control
+      .zoom({
+        position: 'bottomright',
+        zoomInTitle: 'Acercar el mapa',
+        zoomOutTitle: 'Alejar el mapa',
+      })
+      .addTo(mapa);
     L.control
       .attribution({ position: 'bottomleft', prefix: false })
       .addTo(mapa);
@@ -265,6 +305,14 @@ export function MapView({
 
     mapa.on('click', (evento: L.LeafletMouseEvent) => {
       onMapClickRef.current?.(evento.latlng.lat, evento.latlng.lng);
+    });
+
+    mapa.on('popupopen', () => {
+      const cerrar = mapa
+        .getContainer()
+        .querySelector('.leaflet-popup-close-button');
+      cerrar?.setAttribute('aria-label', 'Cerrar ventana emergente');
+      cerrar?.setAttribute('title', 'Cerrar ventana emergente');
     });
 
     const observador = new ResizeObserver(() => {
@@ -279,6 +327,19 @@ export function MapView({
       capaRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const mapa = mapaRef.current;
+
+    if (!mapa || !vistaMapa) {
+      return;
+    }
+
+    mapa.closePopup();
+    mapa.flyTo([vistaMapa.latitud, vistaMapa.longitud], vistaMapa.zoom, {
+      duration: 0.8,
+    });
+  }, [vistaMapa]);
 
   useEffect(() => {
     const mapa = mapaRef.current;
@@ -322,6 +383,7 @@ export function MapView({
 
       linea.bindPopup(popupTramo(tramo), {
         className: 'hidrico-popup-contenedor',
+        maxWidth: 340,
       });
       linea.bindTooltip(etiqueta, {
         sticky: true,

@@ -40,6 +40,25 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
 
 ## Características
 
+### Interfaz para el ciudadano
+
+- Guía rápida colapsable **Cómo usar este sistema** con tres pasos: consultar
+  puntos críticos, calcular la ruta segura en lluvias y reportar un evento
+  haciendo clic en el mapa.
+- Leyenda cartográfica **Convenciones** siempre visible en el mapa: explica los
+  colores de los tramos viales y los iconos de cada evento hídrico.
+- Filtro rápido por localidad (**Todas, Kennedy, Fontibón, Puente Aranda,
+  Suba**) que centra el mapa automáticamente en la zona elegida.
+- Botón **Calcular ruta** con confirmación visual del resultado y avisos
+  amigables cuando el origen y el destino son iguales o no existe un camino
+  posible.
+- Acciones **Restaurar datos iniciales de Bogotá** y **Exportar reportes
+  .geojson** en un panel de datos abiertos, además del modal académico.
+- Diseño responsivo para escritorio y celular, con botones de tamaño táctil y
+  notificaciones de confirmación al crear un reporte o calcular una ruta.
+- Interfaz completamente en español: textos, botones, tooltips, mensajes de
+  error, controles de zoom y ventanas emergentes del mapa.
+
 ### Visualización geoespacial
 
 - Mapa interactivo Leaflet centrado en Bogotá con teselas oscuras de CARTO y
@@ -50,8 +69,9 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
   - **Rojo:** tramo con uno o más eventos hídricos activos.
 - Marcadores diferenciados por subclase de evento, con color e icono propios.
 - Popups con coordenadas **WGS84 (EPSG:4326)**, **MAGNA-SIRGAS Origen Nacional
-  (EPSG:9377)**, cota ortométrica, radio de afectación, severidad y
-  penalización de enrutamiento.
+  (EPSG:9377)**, cota ortométrica, longitud, pendiente longitudinal, radio de
+  afectación, severidad y penalización de enrutamiento. Los tramos muestran los
+  datos de sus dos nodos y los eventos su cota y radio.
 - Puntos de interés (POI) de referencia: Aeropuerto El Dorado, Portal Suba,
   Salitre Plaza, Plaza de Bolívar, El Tintal, Fontibón, Kennedy y Puente
   Aranda, entre otros.
@@ -152,21 +172,32 @@ El build ejecuta primero `tsc -b` (chequeo estricto de tipos) y luego
 
 ## Uso de la interfaz
 
-1. **Explora el mapa.** Cada tramo muestra su color de vulnerabilidad; al
-   pasar el cursor se resalta y al hacer clic se abre su popup.
-2. **Consulta un evento.** Los marcadores rojos, ámbar y violeta identifican
+1. **Lee la guía y las convenciones.** La guía rápida del panel lateral resume
+   los tres pasos; la leyenda del mapa explica los colores de los tramos y los
+   iconos de los eventos.
+2. **Explora el mapa.** Cada tramo muestra su color de vulnerabilidad; al
+   pasar el cursor se resalta y al hacer clic se abre su popup con coordenadas,
+   cota, longitud y pendiente.
+3. **Consulta un evento.** Los marcadores violeta, ámbar y rojo identifican
    encharcamientos, sumideros y desbordamientos. El popup incluye las
-   coordenadas en ambos sistemas y el radio de afectación.
-3. **Calcula una ruta.** Elige origen y destino en el panel lateral. La ruta
-   tradicional y la segura se dibujan al mismo tiempo.
-4. **Compara.** La tarjeta inferior muestra distancia, desnivel acumulado,
-   eventos evitados y tiempo estimado para cada alternativa.
-5. **Reporta un evento.** Haz clic en el mapa, elige la subclase y completa sus
-   parámetros. El reporte se asocia al tramo más cercano y se guarda.
-6. **Gestiona eventos.** Desde la lista puedes marcar un evento como resuelto o
+   coordenadas en ambos sistemas, la cota y el radio de afectación.
+4. **Elige una localidad.** Usa el filtro **Todas, Kennedy, Fontibón, Puente
+   Aranda o Suba** para centrar el mapa en esa zona.
+5. **Calcula una ruta.** Elige origen y destino en el panel lateral. La ruta
+   tradicional y la segura se dibujan al mismo tiempo; pulsa **Calcular ruta**
+   para recibir una confirmación con las distancias.
+6. **Compara.** La tarjeta inferior muestra distancia, desnivel acumulado,
+   eventos evitados y tiempo estimado para cada alternativa. Si no hay camino
+   o los puntos son iguales, verás un aviso en español.
+7. **Reporta un evento.** Haz clic en el mapa, elige la subclase y completa sus
+   parámetros. El reporte se asocia al tramo más cercano y se guarda con una
+   notificación de confirmación.
+8. **Gestiona eventos.** Desde la lista puedes marcar un evento como resuelto o
    reactivarlo; las rutas se recalculan automáticamente.
-7. **Exporta.** En el modal de arquitectura descarga el estado completo como
-   `.geojson` o restaura la red original.
+9. **Exporta o restaura.** En el panel **Reportes y respaldo** (o en el modal de
+   arquitectura) descarga el estado completo como `.geojson` o recupera los
+   datos iniciales de Bogotá si el almacenamiento local se borró o quedó con
+   pruebas.
 
 ---
 
