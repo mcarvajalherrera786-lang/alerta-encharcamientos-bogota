@@ -2832,19 +2832,20 @@
   z-index: 500;
   display: flex;
   align-items: center;
-  gap: 7px;
-  width: min(620px, calc(100% - 28px));
+  gap: 6px;
+  width: min(820px, calc(100% - 28px));
   max-width: calc(100% - 28px);
   padding: 6px 8px;
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 10px;
-  background: rgba(8, 15, 27, 0.84);
+  background: rgba(8, 15, 27, 0.88);
   box-shadow: var(--shadow-md);
   backdrop-filter: blur(14px);
 }
 
 .locality-filter__label {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 4px;
   color: var(--muted);
@@ -2861,12 +2862,72 @@
   color: var(--accent);
 }
 
+.locality-filter__select {
+  flex: 0 0 auto;
+  max-width: 132px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  border-radius: 7px;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.09);
+  font-family: var(--font-sans);
+  font-size: 8.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.locality-filter__select:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, 0.7);
+  outline-offset: 1px;
+}
+
+.locality-filter__select option {
+  color: var(--text);
+  background: #0d1727;
+}
+
+.locality-filter__arrow {
+  display: grid;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 7px;
+  color: #bae6fd;
+  background: rgba(148, 163, 184, 0.08);
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease;
+  place-items: center;
+}
+
+.locality-filter__arrow svg {
+  width: 15px;
+  height: 15px;
+}
+
+.locality-filter__arrow:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.locality-filter__arrow:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, 0.7);
+  outline-offset: 1px;
+}
+
 .locality-filter__options {
   display: flex;
   flex: 1 1 auto;
   gap: 4px;
   min-width: 0;
   overflow-x: auto;
+  scroll-behavior: smooth;
   scrollbar-width: none;
 }
 
@@ -2886,7 +2947,8 @@
   transition:
     color 0.18s ease,
     border-color 0.18s ease,
-    background 0.18s ease;
+    background 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .locality-filter__options button:hover {
@@ -2895,9 +2957,10 @@
 }
 
 .locality-filter__options button.is-active {
-  border-color: rgba(56, 189, 248, 0.34);
-  color: #bae6fd;
-  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.62);
+  color: #e0f2fe;
+  background: rgba(56, 189, 248, 0.2);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.12);
 }
 
 /* Leyenda cartográfica ampliada */
@@ -3112,6 +3175,18 @@
 
   .locality-filter__label span {
     display: none;
+  }
+
+  .locality-filter__select {
+    max-width: 116px;
+    height: 24px;
+    padding: 0 6px;
+    font-size: 8px;
+  }
+
+  .locality-filter__arrow {
+    width: 24px;
+    height: 24px;
   }
 
   .locality-filter__options button {

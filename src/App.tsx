@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   Activity,
@@ -7,6 +7,8 @@ import {
   BookOpen,
   Box,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CloudRain,
   Compass,
@@ -268,6 +270,8 @@ export function App() {
   const [localidadMapa, setLocalidadMapa] =
     useState<LocalidadMapa>('todas');
   const [vistaMapa, setVistaMapa] = useState<VistaMapa | null>(null);
+  const [solicitudEncuadreRuta, setSolicitudEncuadreRuta] = useState(0);
+  const listaLocalidadesRef = useRef<HTMLDivElement | null>(null);
 
   const [vistaModal, setVistaModal] = useState<VistaModal>(null);
   const [busquedaDiccionario, setBusquedaDiccionario] = useState('');
@@ -304,6 +308,22 @@ export function App() {
     document.body.classList.toggle('modal-open', vistaModal !== null);
     return () => document.body.classList.remove('modal-open');
   }, [vistaModal]);
+
+  useEffect(() => {
+    const contenedor = listaLocalidadesRef.current;
+    if (!contenedor) {
+      return;
+    }
+
+    const activa = contenedor.querySelector<HTMLButtonElement>(
+      `[data-localidad-id="${localidadMapa}"]`,
+    );
+    activa?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    });
+  }, [localidadMapa]);
 
   const red = useMemo(
     () => ({ ...repositorio.obtenerRed(), version: versionRed }),
@@ -450,6 +470,18 @@ export function App() {
     setDestinoId(puntoOrigen?.id ?? '');
   };
 
+  const desplazarLocalidades = (direccion: -1 | 1) => {
+    const contenedor = listaLocalidadesRef.current;
+    if (!contenedor) {
+      return;
+    }
+
+    contenedor.scrollBy({
+      left: direccion * Math.max(180, contenedor.clientWidth * 0.65),
+      behavior: 'smooth',
+    });
+  };
+
   const seleccionarLocalidad = (id: LocalidadMapa) => {
     const localidad =
       LOCALIDADES_BOGOTA.find((item) => item.id === id) ?? LOCALIDAD_TODAS;
@@ -478,6 +510,7 @@ export function App() {
       return;
     }
 
+    setSolicitudEncuadreRuta((solicitud) => solicitud + 1);
     setToast(
       `Rutas calculadas: ${formatearDistancia(metricas.tradicional.distanciaMetros)} por la tradicional y ${formatearDistancia(metricas.segura.distanciaMetros)} por la segura.`,
     );
@@ -735,7 +768,7 @@ export function App() {
             <div className="panel__heading">
               <div>
                 <span className="eyebrow">Calculador de rutas</span>
-                <h2>Tradicional vs. segura</h2>
+                <h2>Ruta tradicional y ruta segura</h2>
               </div>
               <span className="engine-badge">
                 <Route aria-hidden="true" />
@@ -1154,6 +1187,7 @@ export function App() {
             destino={destino}
             puntoReporte={puntoReporte}
             vistaMapa={vistaMapa}
+            solicitudEncuadreRuta={solicitudEncuadreRuta}
             onMapClick={manejarClicMapa}
           />
 
@@ -1166,22 +1200,75 @@ export function App() {
               <MapPin aria-hidden="true" />
               <span>Localidad</span>
             </span>
-            <div className="locality-filter__options">
+
+            <select
+              className="locality-filter__select"
+              aria-label="Ir a localidad"
+              title="Ir a localidad"
+              value=""
+              onChange={(event) => {
+                if (event.target.value) {
+                  seleccionarLocalidad(event.target.value);
+                }
+              }}
+            >
+              <option value="" disabled>
+                Ir a localidad...
+              </option>
+              {LOCALIDADES_BOGOTA.map((localidad) => (
+                <option key={localidad.id} value={localidad.id}>
+                  {localidad.nombre}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              className="locality-filter__arrow"
+              aria-label="Ver localidades anteriores"
+              title="Ver localidades anteriores"
+              onClick={() => desplazarLocalidades(-1)}
+            >
+              <ChevronLeft aria-hidden="true" />
+            </button>
+
+            <div
+              className="locality-filter__options"
+              ref={listaLocalidadesRef}
+            >
               {LOCALIDADES_BOGOTA.map((localidad) => (
                 <button
                   key={localidad.id}
                   type="button"
+                  data-localidad-id={localidad.id}
                   className={
                     localidadMapa === localidad.id ? 'is-active' : ''
                   }
                   aria-pressed={localidadMapa === localidad.id}
                   title={`Centrar el mapa en ${localidad.nombre}`}
-                  onClick={() => seleccionarLocalidad(localidad.id)}
+                  onClick={(event) => {
+                    event.currentTarget.scrollIntoView({
+                      behavior: 'smooth',
+                      block: 'nearest',
+                      inline: 'center',
+                    });
+                    seleccionarLocalidad(localidad.id);
+                  }}
                 >
                   {localidad.nombre}
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              className="locality-filter__arrow"
+              aria-label="Ver más localidades"
+              title="Ver más localidades"
+              onClick={() => desplazarLocalidades(1)}
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
           </div>
 
           <div className="map-hud">
@@ -1596,7 +1683,7 @@ export function App() {
             <div className="modal__header">
               <div>
                 <span className="eyebrow">Sustentación académica</span>
-                <h2 id="titulo-arquitectura">Arquitectura POO & Geodesia</h2>
+                <h2 id="titulo-arquitectura">Arquitectura POO y geodesia</h2>
               </div>
               <button
                 type="button"
@@ -1652,8 +1739,8 @@ export function App() {
                     <p>
                       <b>Coordenada</b> protege latitud, longitud y cota como
                       atributos privados de solo lectura. El resto del sistema
-                      consume getters y valida los límites de Bogotá al crear el
-                      objeto.
+                      usa métodos de consulta y valida los límites de Bogotá al
+                      crear el objeto.
                     </p>
                     <code>private readonly _latitud</code>
                   </article>
@@ -1664,7 +1751,7 @@ export function App() {
                     </span>
                     <h4>Abstracción</h4>
                     <p>
-                      <b>EventoHidrico</b> define el contrato común: radio de
+                      <b>EventoHidrico</b> define las reglas comunes: radio de
                       afectación, penalización de ruta y tipo legible. El grafo
                       no necesita conocer detalles de cada fenómeno.
                     </p>
@@ -1707,8 +1794,8 @@ export function App() {
                       calcular longitud y pendiente; <b>GrafoVialBogota</b>{' '}
                       compone tramos y aristas; <b>RepositorioGeoespacial</b>{' '}
                       compone el grafo, los eventos y la persistencia en el
-                      almacenamiento local del navegador. El patrón Strategy
-                      separa el costo de cada modo de ruta.
+                      almacenamiento local del navegador. El patrón de diseño
+                      Estrategia separa el costo de cada modo de ruta.
                     </p>
                     <code>new GrafoVialBogota(tramos, transformador)</code>
                   </article>

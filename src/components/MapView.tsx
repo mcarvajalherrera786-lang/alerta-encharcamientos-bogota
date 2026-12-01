@@ -28,6 +28,7 @@ export interface MapViewProps {
   readonly destino: Coordenada;
   readonly puntoReporte?: Coordenada | null;
   readonly vistaMapa?: VistaMapa | null;
+  readonly solicitudEncuadreRuta?: number;
   readonly onMapClick?: (latitud: number, longitud: number) => void;
 }
 
@@ -241,7 +242,7 @@ function popupRuta(
       <p><b>Tramos:</b> ${ruta.tramos.length}</p>
       <p><b>Eventos activos en ruta:</b> ${ruta.eventosActivos.length}</p>
       <p class="hidrico-popup__muted">
-        Línea ${tipo === 'segura' ? 'continua' : 'gris punteada'} · Estrategia ${tipo}
+        Línea ${tipo === 'segura' ? 'continua' : 'gris punteada'} · Tipo de ruta: ${tipo === 'segura' ? 'segura' : 'tradicional'}
       </p>
     </div>
   `;
@@ -256,6 +257,7 @@ export function MapView({
   destino,
   puntoReporte = null,
   vistaMapa = null,
+  solicitudEncuadreRuta = 0,
   onMapClick,
 }: MapViewProps) {
   const contenedorRef = useRef<HTMLDivElement | null>(null);
@@ -284,7 +286,7 @@ export function MapView({
     L.tileLayer(TILE_URL, {
       attribution: TILE_ATRIBUTION,
       maxZoom: 19,
-      minZoom: 10,
+      minZoom: 9,
     }).addTo(mapa);
 
     L.control
@@ -339,6 +341,39 @@ export function MapView({
       duration: 0.8,
     });
   }, [vistaMapa]);
+
+  useEffect(() => {
+    const mapa = mapaRef.current;
+
+    if (!mapa || solicitudEncuadreRuta === 0) {
+      return;
+    }
+
+    const puntos = [
+      ...(rutaTradicional?.nodosRuta ?? []),
+      ...(rutaSegura?.nodosRuta ?? []),
+      origen,
+      destino,
+    ].map((coordenada) => coordenada.toLatLng());
+
+    if (puntos.length === 0) {
+      return;
+    }
+
+    const limites = L.latLngBounds(puntos);
+    mapa.closePopup();
+    mapa.fitBounds(limites, {
+      padding: [56, 56],
+      maxZoom: 15,
+      animate: false,
+    });
+  }, [
+    solicitudEncuadreRuta,
+    rutaTradicional,
+    rutaSegura,
+    origen,
+    destino,
+  ]);
 
   useEffect(() => {
     const mapa = mapaRef.current;

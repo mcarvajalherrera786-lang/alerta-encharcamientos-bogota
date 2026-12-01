@@ -50,13 +50,14 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
   colores de los tramos viales y los iconos de cada evento hídrico.
 - Filtro rápido por localidad con **Todas** y las **20 localidades oficiales de
   Bogotá D.C.** (incluida Sumapaz), que centra el mapa automáticamente en la
-  zona elegida.
-- **Diccionario ciudadano** buscable con 17 términos hídricos, geodésicos y de
-  movilidad, cada uno con definición y ejemplo en Bogotá. Los términos clave de
-  los popups y formularios incluyen una ayuda contextual `?`.
-- Botón **Calcular ruta** con confirmación visual del resultado y avisos
-  amigables cuando el origen y el destino son iguales o no existe un camino
-  posible.
+  zona elegida. La barra incluye flechas de desplazamiento, centra el botón
+  activo y ofrece el selector **Ir a localidad...** para saltar directamente.
+- **Diccionario ciudadano** buscable con 53 términos hídricos, geodésicos, de
+  movilidad y de programación, cada uno con definición y ejemplo en Bogotá. Los
+  términos clave de los popups y formularios incluyen una ayuda contextual `?`.
+- Botón **Calcular ruta** con confirmación visual del resultado, encuadre
+  automático de ambas rutas y avisos amigables cuando el origen y el destino son
+  iguales o no existe un camino posible.
 - Acciones **Restaurar datos iniciales de Bogotá** y **Exportar reportes
   .geojson** en un panel de datos abiertos, además del modal académico.
 - Diseño responsivo para escritorio y celular, con botones de tamaño táctil y
@@ -113,7 +114,7 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
 
 ### Panel académico
 
-- Modal **Arquitectura POO & Geodesia** con:
+- Modal **Arquitectura POO y geodesia** con:
   - explicación de encapsulamiento, abstracción, herencia, polimorfismo y
     composición;
   - fórmulas de transformación de datum, distancia plana y pendiente
@@ -190,12 +191,14 @@ El build ejecuta primero `tsc -b` (chequeo estricto de tipos) y luego
 3. **Consulta un evento.** Los marcadores violeta, ámbar y rojo identifican
    encharcamientos, sumideros y desbordamientos. El popup incluye las
    coordenadas en ambos sistemas, la cota y el radio de afectación.
-4. **Elige una localidad.** Usa el filtro con **Todas** y las 20 localidades
-   oficiales de Bogotá para centrar el mapa en esa zona. Sumapaz también está
-   disponible y el mapa se aleja para abarcar la zona rural.
+4. **Elige una localidad.** Usa las flechas laterales para recorrer la barra,
+   el selector **Ir a localidad...** o un botón de la lista. El botón activo se
+   centra solo y el mapa se mueve a esa zona. Sumapaz también está disponible y
+   el mapa se aleja para abarcar la zona rural.
 5. **Calcula una ruta.** Elige origen y destino en el panel lateral. La ruta
    tradicional y la segura se dibujan al mismo tiempo; pulsa **Calcular ruta**
-   para recibir una confirmación con las distancias.
+   para recibir una confirmación con las distancias y ajustar el encuadre del
+   mapa para ver completas ambas alternativas.
 6. **Compara.** La tarjeta inferior muestra distancia, desnivel acumulado,
    eventos evitados y tiempo estimado para cada alternativa. Si no hay camino
    o los puntos son iguales, verás un aviso en español.
@@ -213,20 +216,28 @@ El build ejecuta primero `tsc -b` (chequeo estricto de tipos) y luego
 
 ## Diccionario ciudadano
 
-El botón **Diccionario** de la cabecera abre un modal buscable con **17
+El botón **Diccionario** de la cabecera abre un modal buscable con **53
 términos** explicados sin lenguaje técnico. Cada ficha incluye una categoría,
 una definición y un ejemplo práctico en Bogotá. La búsqueda ignora tildes y
 mayúsculas.
 
 Categorías y ejemplos de términos:
 
-- **Agua y riesgo:** encharcamiento, tirante de agua, sumidero, desbordamiento.
-- **Red vial:** nodo, tramo vial, pendiente longitudinal, cota ortométrica,
-  malla vial.
-- **Geodesia:** MAGNA-SIRGAS, EPSG:9377, coordenadas WGS84.
-- **Datos:** GeoJSON, índice de vulnerabilidad.
-- **Rutas:** ruta segura en lluvias, algoritmo de Dijkstra, radio de afectación,
-  localidad.
+- **Agua y riesgo:** evento hídrico, encharcamiento, tirante de agua, sumidero,
+  desbordamiento, microcuenca urbana, severidad.
+- **Red vial:** nodo, tramo vial, calzada, arista, pendiente longitudinal, cota
+  ortométrica, malla vial.
+- **Geodesia:** geodesia, latitud y longitud, datum geodésico, altimetría,
+  proyección cartográfica, Transversa de Mercator, distancia euclidiana,
+  MAGNA-SIRGAS, EPSG:9377, coordenadas WGS84.
+- **Datos:** cartografía base, GeoJSON, IDECA, persistencia, índice de
+  vulnerabilidad.
+- **Rutas:** ruta segura en lluvias, ruta tradicional, algoritmo de Dijkstra,
+  grafo vial, costo de ruta, factor de pendiente, penalización de ruta, radio
+  de afectación, desnivel acumulado, localidad.
+- **Arquitectura:** POO, clase, objeto, instancia, atributo, método, clase
+  abstracta, patrón de diseño, herencia, subclase, polimorfismo,
+  encapsulamiento, abstracción y composición.
 
 Además, los términos clave de los popups y formularios muestran una ayuda
 contextual `?` con la misma explicación al pasar el cursor o enfocar el icono.
@@ -259,7 +270,7 @@ src/
 │           └── EstrategiaCostoRuta.ts  # patrón Strategy
 ├── data/
 │   ├── bogotaGeoData.ts            # red de la app + RepositorioGeoespacial
-│   ├── glosario.ts                 # 17 términos del diccionario ciudadano
+│   ├── glosario.ts                 # 53 términos del diccionario ciudadano
 │   ├── redBogota.ts                # red ligera de ejemplo
 │   └── mockBogota.ts               # re-export de compatibilidad
 ├── components/
@@ -542,9 +553,11 @@ const repoPruebas = new RepositorioGeoespacial({
 | `npm run lint` | ✅ 0 errores, 0 advertencias. |
 | Mapa base | ✅ Teselas de OpenStreetMap cargadas sin API key ni mensajes de clave. |
 | Filtro de localidades | ✅ 21 opciones: Todas + las 20 localidades oficiales. |
-| Diccionario | ✅ 17 términos; la búsqueda «tirante» filtra a 1 ficha. |
+| Navegación de localidades | ✅ Flechas desplazan la barra; el botón activo se centra y el selector «Ir a localidad...» salta a cualquiera de las 21 opciones. |
+| Diccionario | ✅ 53 términos; la búsqueda «polimorfismo» filtra a 1 ficha. |
 | Ayudas contextuales | ✅ Iconos `?` con `title` y `aria-label` en nodos, pendiente, cota, tirante y MAGNA-SIRGAS. |
 | Rutas entre localidades | ✅ Sumapaz ↔ Usaquén calcula 53.474 m y dibuja ambas alternativas. |
+| Encuadre de rutas | ✅ Al calcular, `fitBounds` muestra completas la ruta tradicional y la segura. |
 | Consola del navegador | ✅ Sin errores ni advertencias en carga, rutas, reportes y exportación. |
 | Responsive | ✅ Sin desbordamiento horizontal; mapa arriba y panel abajo en móvil. |
 | Persistencia | ✅ Reporte y resolución sobreviven a la recarga (`v2`). |
