@@ -31,11 +31,10 @@ export interface MapViewProps {
   readonly onMapClick?: (latitud: number, longitud: number) => void;
 }
 
-const TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ' +
-  '&copy; <a href="https://carto.com/attributions">CARTO</a>';
+  '&copy; <a href="https://www.openstreetmap.org/copyright">' +
+  'Colaboradores de OpenStreetMap</a>';
 
 const transformador = new TransformadorGeodesico();
 const formatoCoordenada = new Intl.NumberFormat('es-CO', {
@@ -276,8 +275,8 @@ export function MapView({
     }
 
     const mapa = L.map(contenedor, {
-      center: [4.64, -74.09],
-      zoom: 12,
+      center: [4.59, -74.1],
+      zoom: 11,
       zoomControl: false,
       attributionControl: false,
     });

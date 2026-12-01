@@ -16,7 +16,7 @@ export const PENDIENTE_CRITICA_PORCENTAJE = 0.4;
 
 /** Clave usada por defecto para persistir el estado en localStorage. */
 export const CLAVE_ALMACENAMIENTO_GEOESPACIAL =
-  'encharcamientos.bogota.geoespacial.v1';
+  'encharcamientos.bogota.geoespacial.v2';
 
 export interface PuntoInteresGeo {
   readonly id: string;
@@ -24,6 +24,168 @@ export interface PuntoInteresGeo {
   readonly detalle: string;
   readonly coordenada: Coordenada;
 }
+
+export interface LocalidadGeo {
+  readonly id: string;
+  readonly nombre: string;
+  readonly latitud: number;
+  readonly longitud: number;
+  readonly zoom: number;
+}
+
+/** Centro de la vista general: cubre la ciudad urbana y la zona rural de Sumapaz. */
+export const LOCALIDAD_TODAS: LocalidadGeo = {
+  id: 'todas',
+  nombre: 'Todas',
+  latitud: 4.55,
+  longitud: -74.12,
+  zoom: 10,
+};
+
+/** Las 20 localidades oficiales de Bogotá D.C. con su centro aproximado. */
+export const LOCALIDADES_BOGOTA: readonly LocalidadGeo[] = [
+  LOCALIDAD_TODAS,
+  {
+    id: 'usaquen',
+    nombre: 'Usaquén',
+    latitud: 4.695,
+    longitud: -74.031,
+    zoom: 14,
+  },
+  {
+    id: 'chapinero',
+    nombre: 'Chapinero',
+    latitud: 4.648,
+    longitud: -74.057,
+    zoom: 14,
+  },
+  {
+    id: 'santa-fe',
+    nombre: 'Santa Fe',
+    latitud: 4.606,
+    longitud: -74.067,
+    zoom: 14,
+  },
+  {
+    id: 'san-cristobal',
+    nombre: 'San Cristóbal',
+    latitud: 4.575,
+    longitud: -74.083,
+    zoom: 14,
+  },
+  {
+    id: 'usme',
+    nombre: 'Usme',
+    latitud: 4.505,
+    longitud: -74.11,
+    zoom: 13,
+  },
+  {
+    id: 'tunjuelito',
+    nombre: 'Tunjuelito',
+    latitud: 4.577,
+    longitud: -74.13,
+    zoom: 14,
+  },
+  {
+    id: 'bosa',
+    nombre: 'Bosa',
+    latitud: 4.617,
+    longitud: -74.19,
+    zoom: 14,
+  },
+  {
+    id: 'kennedy',
+    nombre: 'Kennedy',
+    latitud: 4.628,
+    longitud: -74.135,
+    zoom: 14,
+  },
+  {
+    id: 'fontibon',
+    nombre: 'Fontibón',
+    latitud: 4.676,
+    longitud: -74.145,
+    zoom: 14,
+  },
+  {
+    id: 'engativa',
+    nombre: 'Engativá',
+    latitud: 4.69,
+    longitud: -74.11,
+    zoom: 14,
+  },
+  {
+    id: 'suba',
+    nombre: 'Suba',
+    latitud: 4.735,
+    longitud: -74.07,
+    zoom: 13,
+  },
+  {
+    id: 'barrios-unidos',
+    nombre: 'Barrios Unidos',
+    latitud: 4.68,
+    longitud: -74.065,
+    zoom: 14,
+  },
+  {
+    id: 'teusaquillo',
+    nombre: 'Teusaquillo',
+    latitud: 4.64,
+    longitud: -74.08,
+    zoom: 14,
+  },
+  {
+    id: 'los-martires',
+    nombre: 'Los Mártires',
+    latitud: 4.605,
+    longitud: -74.085,
+    zoom: 14,
+  },
+  {
+    id: 'antonio-narino',
+    nombre: 'Antonio Nariño',
+    latitud: 4.59,
+    longitud: -74.1,
+    zoom: 14,
+  },
+  {
+    id: 'puente-aranda',
+    nombre: 'Puente Aranda',
+    latitud: 4.63,
+    longitud: -74.11,
+    zoom: 14,
+  },
+  {
+    id: 'la-candelaria',
+    nombre: 'La Candelaria',
+    latitud: 4.596,
+    longitud: -74.073,
+    zoom: 15,
+  },
+  {
+    id: 'rafael-uribe',
+    nombre: 'Rafael Uribe Uribe',
+    latitud: 4.57,
+    longitud: -74.1,
+    zoom: 14,
+  },
+  {
+    id: 'ciudad-bolivar',
+    nombre: 'Ciudad Bolívar',
+    latitud: 4.49,
+    longitud: -74.14,
+    zoom: 13,
+  },
+  {
+    id: 'sumapaz',
+    nombre: 'Sumapaz',
+    latitud: 4.26,
+    longitud: -74.18,
+    zoom: 12,
+  },
+];
 
 export interface RedGeoespacial {
   readonly grafo: GrafoVialBogota;
@@ -104,15 +266,16 @@ export interface OpcionesRepositorio {
 }
 
 // ---------------------------------------------------------------------------
-// Red inicial: occidente y centro-occidente de Bogotá
+// Red inicial: las 20 localidades de Bogotá D.C.
 // ---------------------------------------------------------------------------
 
 /**
- * Construye la red geoespacial de demostración sobre corredores reales de
- * Kennedy, Fontibón, Puente Aranda y Suba.
+ * Construye la red geoespacial de demostración conectando las 20 localidades
+ * de Bogotá D.C. sobre corredores reales del norte, sur, oriente, occidente,
+ * centro y la zona rural de Sumapaz.
  *
- * Las cotas se mantienen entre 2545 y 2580 m.s.n.m., coherentes con la sabana
- * de Bogotá. Los 16 eventos iniciales se asocian únicamente a tramos con
+ * Las cotas urbanas se mantienen entre 2545 y 2705 m.s.n.m.; Sumapaz alcanza
+ * 3500 m.s.n.m. Los eventos iniciales se asocian únicamente a tramos con
  * pendiente absoluta menor a 0.4 %, que son los puntos críticos de acumulación.
  */
 export function crearRedGeoespacialBogota(): RedGeoespacial {
@@ -167,6 +330,29 @@ export function crearRedGeoespacialBogota(): RedGeoespacial {
   const salitre = new Coordenada(4.652, -74.107, 2560);
   const calle26Nqs = new Coordenada(4.648, -74.083, 2559);
   const centro = new Coordenada(4.598, -74.076, 2580);
+
+  // Nodos de las 20 localidades (centros aproximados)
+  const usaquenLoc = new Coordenada(4.695, -74.031, 2568);
+  const chapineroLoc = new Coordenada(4.648, -74.057, 2575);
+  const santaFeLoc = new Coordenada(4.606, -74.067, 2600);
+  const sanCristobalLoc = new Coordenada(4.575, -74.083, 2680);
+  const usmeLoc = new Coordenada(4.505, -74.11, 2705);
+  const tunjuelitoLoc = new Coordenada(4.577, -74.13, 2565);
+  const bosaLoc = new Coordenada(4.617, -74.19, 2548);
+  const kennedyLoc = new Coordenada(4.625, -74.15, 2552);
+  const fontibonLoc = new Coordenada(4.67, -74.145, 2554);
+  const engativaLoc = new Coordenada(4.69, -74.11, 2558);
+  const subaLoc = new Coordenada(4.735, -74.07, 2580);
+  const barriosUnidosLoc = new Coordenada(4.68, -74.065, 2565);
+  const teusaquilloLoc = new Coordenada(4.64, -74.08, 2568);
+  const losMartiresLoc = new Coordenada(4.605, -74.085, 2600);
+  const antonioNarinoLoc = new Coordenada(4.59, -74.1, 2585);
+  const puenteArandaLoc = new Coordenada(4.63, -74.11, 2555);
+  const candelariaLoc = new Coordenada(4.596, -74.073, 2620);
+  const rafaelUribeLoc = new Coordenada(4.57, -74.1, 2600);
+  const ciudadBolivarLoc = new Coordenada(4.49, -74.14, 2700);
+  const sumapazLoc = new Coordenada(4.26, -74.18, 3500);
+  const sumapazParamo = new Coordenada(4.258, -74.176, 3500);
 
   // --- Tramos viales --------------------------------------------------------
   const tramos: TramoVial[] = [];
@@ -507,6 +693,246 @@ export function crearRedGeoespacialBogota(): RedGeoespacial {
     'Arterial',
   );
 
+  // Red troncal de las 20 localidades
+  agregarTramo(
+    'T-LOC-USAQUEN-CHAPINERO',
+    'Autopista Norte (Usaquén – Chapinero)',
+    usaquenLoc,
+    chapineroLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-CHAPINERO-TEUSAQUILLO',
+    'Carrera 7 (Chapinero – Teusaquillo)',
+    chapineroLoc,
+    teusaquilloLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-SUBA-USAQUEN',
+    'Carrera 15 (Suba – Usaquén)',
+    subaLoc,
+    usaquenLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-SUBA-BARRIOS',
+    'Av. Suba (Suba – Barrios Unidos)',
+    subaLoc,
+    barriosUnidosLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-BARRIOS-ENGATIVA',
+    'Calle 80 (Barrios Unidos – Engativá)',
+    barriosUnidosLoc,
+    engativaLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-ENGATIVA-FONTIBON',
+    'Av. 68 (Engativá – Fontibón)',
+    engativaLoc,
+    fontibonLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-FONTIBON-BOSA',
+    'Av. Ciudad de Cali (Fontibón – Bosa)',
+    fontibonLoc,
+    bosaLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-BOSA-KENNEDY',
+    'Av. Bosa (Bosa – Kennedy)',
+    bosaLoc,
+    kennedyLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-KENNEDY-PUENTE',
+    'Av. Boyacá (Kennedy – Puente Aranda)',
+    kennedyLoc,
+    puenteArandaLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-PUENTE-TUNJUELITO',
+    'Av. 68 (Puente Aranda – Tunjuelito)',
+    puenteArandaLoc,
+    tunjuelitoLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-TUNJUELITO-CIUDAD',
+    'Autopista Sur (Tunjuelito – Ciudad Bolívar)',
+    tunjuelitoLoc,
+    ciudadBolivarLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-CIUDAD-USME',
+    'Av. Boyacá (Ciudad Bolívar – Usme)',
+    ciudadBolivarLoc,
+    usmeLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-USME-SUMAPAZ',
+    'Vía Usme – Sumapaz',
+    usmeLoc,
+    sumapazLoc,
+    'Local',
+  );
+  agregarTramo(
+    'T-LOC-SUMAPAZ-PARAMO',
+    'Vía al Páramo de Sumapaz',
+    sumapazLoc,
+    sumapazParamo,
+    'Local',
+  );
+  agregarTramo(
+    'T-LOC-USME-SANCRISTOBAL',
+    'Av. Boyacá (Usme – San Cristóbal)',
+    usmeLoc,
+    sanCristobalLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-SANCRISTOBAL-RAFAEL',
+    'Carrera 10 (San Cristóbal – Rafael Uribe Uribe)',
+    sanCristobalLoc,
+    rafaelUribeLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-RAFAEL-ANTONIO',
+    'Calle 13 Sur (Rafael Uribe Uribe – Antonio Nariño)',
+    rafaelUribeLoc,
+    antonioNarinoLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-ANTONIO-PUENTE',
+    'Av. 68 (Antonio Nariño – Puente Aranda)',
+    antonioNarinoLoc,
+    puenteArandaLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-LOSMARTIRES-ANTONIO',
+    'Carrera 30 (Los Mártires – Antonio Nariño)',
+    losMartiresLoc,
+    antonioNarinoLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-LOSMARTIRES-CANDELARIA',
+    'Calle 13 (Los Mártires – La Candelaria)',
+    losMartiresLoc,
+    candelariaLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-CANDELARIA-SANTAFE',
+    'Carrera 7 (La Candelaria – Santa Fe)',
+    candelariaLoc,
+    santaFeLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-SANTAFE-LOSMARTIRES',
+    'Calle 19 (Santa Fe – Los Mártires)',
+    santaFeLoc,
+    losMartiresLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-TEUSAQUILLO-SANTAFE',
+    'Carrera 7 (Teusaquillo – Santa Fe)',
+    teusaquilloLoc,
+    santaFeLoc,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-TEUSAQUILLO-LOSMARTIRES',
+    'Calle 26 (Teusaquillo – Los Mártires)',
+    teusaquilloLoc,
+    losMartiresLoc,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-CANDELARIA-CENTRO',
+    'Carrera 7 (La Candelaria – Centro)',
+    candelariaLoc,
+    centro,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-PUENTE-CENTRO',
+    'Calle 13 (Puente Aranda – Centro)',
+    puenteArandaLoc,
+    centro,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-USAQUEN-SUBA127',
+    'Carrera 7 (Usaquén – Av. Suba)',
+    usaquenLoc,
+    suba127,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-BARRIOS-CALLE80',
+    'Calle 80 (Barrios Unidos – Av. 68)',
+    barriosUnidosLoc,
+    calle80Nqs,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-ENGATIVA-CALLE80',
+    'Calle 80 (Engativá – Av. Boyacá)',
+    engativaLoc,
+    calle80Boyaca,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-FONTIBON-C26',
+    'Calle 26 (Fontibón – Cra 100)',
+    fontibonLoc,
+    calle26Cien,
+    'Arterial',
+  );
+  agregarTramo(
+    'T-LOC-KENNEDY-AMERICAS',
+    'Av. Américas (Kennedy – El Tintal)',
+    kennedyLoc,
+    americasTintal,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-PUENTE-C13',
+    'Calle 13 (Puente Aranda – Cra 50)',
+    puenteArandaLoc,
+    calle13_50,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-TEUSAQUILLO-SALITRE',
+    'Calle 26 (Teusaquillo – Salitre)',
+    teusaquilloLoc,
+    salitre,
+    'Intermedia',
+  );
+  agregarTramo(
+    'T-LOC-SANCRISTOBAL-CENTRO',
+    'Carrera 10 (San Cristóbal – Centro)',
+    sanCristobalLoc,
+    centro,
+    'Intermedia',
+  );
+
   // --- Eventos iniciales ----------------------------------------------------
   const eventos: EventoHidrico[] = [];
 
@@ -713,6 +1139,204 @@ export function crearRedGeoespacialBogota(): RedGeoespacial {
     ),
   );
 
+  // Eventos de ejemplo en las 20 localidades
+  asociarEnTramoCritico(
+    'T-LOC-USAQUEN-CHAPINERO',
+    new EncharcamientoVia(
+      'EV-201',
+      new Coordenada(4.672, -74.044, 2571),
+      new Date('2026-11-30T06:10:00-05:00'),
+      2,
+      32,
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-CHAPINERO-TEUSAQUILLO',
+    new SumideroObstruido(
+      'EV-202',
+      new Coordenada(4.644, -74.068, 2571),
+      new Date('2026-11-30T06:22:00-05:00'),
+      2,
+      76,
+      'SUM-BOG-60021',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-SUBA-BARRIOS',
+    new DesbordamientoCanal(
+      'EV-203',
+      new Coordenada(4.708, -74.068, 2572),
+      new Date('2026-11-30T05:58:00-05:00'),
+      2,
+      'Canal Córdoba',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-BARRIOS-ENGATIVA',
+    new EncharcamientoVia(
+      'EV-204',
+      new Coordenada(4.685, -74.087, 2561),
+      new Date('2026-11-30T06:35:00-05:00'),
+      2,
+      36,
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-ENGATIVA-FONTIBON',
+    new SumideroObstruido(
+      'EV-205',
+      new Coordenada(4.68, -74.128, 2556),
+      new Date('2026-11-30T06:48:00-05:00'),
+      2,
+      88,
+      'SUM-BOG-60022',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-FONTIBON-BOSA',
+    new DesbordamientoCanal(
+      'EV-206',
+      new Coordenada(4.643, -74.168, 2551),
+      new Date('2026-11-30T05:42:00-05:00'),
+      3,
+      'Canal Tintal',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-BOSA-KENNEDY',
+    new EncharcamientoVia(
+      'EV-207',
+      new Coordenada(4.621, -74.17, 2550),
+      new Date('2026-11-30T07:02:00-05:00'),
+      3,
+      42,
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-KENNEDY-PUENTE',
+    new SumideroObstruido(
+      'EV-208',
+      new Coordenada(4.628, -74.13, 2553),
+      new Date('2026-11-30T06:15:00-05:00'),
+      2,
+      81,
+      'SUM-BOG-60023',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-PUENTE-TUNJUELITO',
+    new DesbordamientoCanal(
+      'EV-209',
+      new Coordenada(4.604, -74.12, 2560),
+      new Date('2026-11-30T05:50:00-05:00'),
+      3,
+      'Río Fucha',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-CIUDAD-USME',
+    new EncharcamientoVia(
+      'EV-210',
+      new Coordenada(4.498, -74.125, 2703),
+      new Date('2026-11-30T06:28:00-05:00'),
+      2,
+      30,
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-SUMAPAZ-PARAMO',
+    new DesbordamientoCanal(
+      'EV-211',
+      new Coordenada(4.259, -74.178, 3500),
+      new Date('2026-11-30T05:35:00-05:00'),
+      2,
+      'Río Sumapaz',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-USAQUEN-SUBA127',
+    new SumideroObstruido(
+      'EV-212',
+      new Coordenada(4.72, -74.061, 2573),
+      new Date('2026-11-30T06:52:00-05:00'),
+      2,
+      73,
+      'SUM-BOG-60024',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-BARRIOS-CALLE80',
+    new EncharcamientoVia(
+      'EV-213',
+      new Coordenada(4.682, -74.059, 2566),
+      new Date('2026-11-30T07:10:00-05:00'),
+      2,
+      28,
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-ENGATIVA-CALLE80',
+    new DesbordamientoCanal(
+      'EV-214',
+      new Coordenada(4.688, -74.081, 2557),
+      new Date('2026-11-30T05:46:00-05:00'),
+      2,
+      'Canal Boyacá',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-FONTIBON-C26',
+    new SumideroObstruido(
+      'EV-215',
+      new Coordenada(4.664, -74.145, 2552),
+      new Date('2026-11-30T06:40:00-05:00'),
+      2,
+      86,
+      'SUM-BOG-60025',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-KENNEDY-AMERICAS',
+    new EncharcamientoVia(
+      'EV-216',
+      new Coordenada(4.627, -74.137, 2550),
+      new Date('2026-11-30T07:22:00-05:00'),
+      2,
+      37,
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-PUENTE-C13',
+    new DesbordamientoCanal(
+      'EV-217',
+      new Coordenada(4.632, -74.102, 2553),
+      new Date('2026-11-30T05:38:00-05:00'),
+      2,
+      'Canal San Francisco',
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-TEUSAQUILLO-SALITRE',
+    new EncharcamientoVia(
+      'EV-218',
+      new Coordenada(4.646, -74.093, 2564),
+      new Date('2026-11-30T06:58:00-05:00'),
+      2,
+      33,
+    ),
+  );
+  asociarEnTramoCritico(
+    'T-LOC-SANTAFE-LOSMARTIRES',
+    new SumideroObstruido(
+      'EV-219',
+      new Coordenada(4.6055, -74.076, 2600),
+      new Date('2026-11-30T06:30:00-05:00'),
+      2,
+      79,
+      'SUM-BOG-60026',
+    ),
+  );
+
   // --- Grafo y puntos de interés -------------------------------------------
   const grafo = new GrafoVialBogota(tramos, transformador);
 
@@ -806,6 +1430,126 @@ export function crearRedGeoespacialBogota(): RedGeoespacial {
       nombre: 'Av. Américas · Cra 50',
       detalle: 'Puente Aranda',
       coordenada: americas50,
+    },
+    {
+      id: 'loc-usaquen',
+      nombre: 'Usaquén',
+      detalle: 'Localidad 1 · norte',
+      coordenada: usaquenLoc,
+    },
+    {
+      id: 'loc-chapinero',
+      nombre: 'Chapinero',
+      detalle: 'Localidad 2 · nororiente',
+      coordenada: chapineroLoc,
+    },
+    {
+      id: 'loc-santa-fe',
+      nombre: 'Santa Fe',
+      detalle: 'Localidad 3 · centro-oriente',
+      coordenada: santaFeLoc,
+    },
+    {
+      id: 'loc-san-cristobal',
+      nombre: 'San Cristóbal',
+      detalle: 'Localidad 4 · suroriente',
+      coordenada: sanCristobalLoc,
+    },
+    {
+      id: 'loc-usme',
+      nombre: 'Usme',
+      detalle: 'Localidad 5 · sur',
+      coordenada: usmeLoc,
+    },
+    {
+      id: 'loc-tunjuelito',
+      nombre: 'Tunjuelito',
+      detalle: 'Localidad 6 · sur',
+      coordenada: tunjuelitoLoc,
+    },
+    {
+      id: 'loc-bosa',
+      nombre: 'Bosa',
+      detalle: 'Localidad 7 · suroccidente',
+      coordenada: bosaLoc,
+    },
+    {
+      id: 'loc-kennedy',
+      nombre: 'Kennedy',
+      detalle: 'Localidad 8 · suroccidente',
+      coordenada: kennedyLoc,
+    },
+    {
+      id: 'loc-fontibon',
+      nombre: 'Fontibón',
+      detalle: 'Localidad 9 · occidente',
+      coordenada: fontibonLoc,
+    },
+    {
+      id: 'loc-engativa',
+      nombre: 'Engativá',
+      detalle: 'Localidad 10 · noroccidente',
+      coordenada: engativaLoc,
+    },
+    {
+      id: 'loc-suba',
+      nombre: 'Suba',
+      detalle: 'Localidad 11 · noroccidente',
+      coordenada: subaLoc,
+    },
+    {
+      id: 'loc-barrios-unidos',
+      nombre: 'Barrios Unidos',
+      detalle: 'Localidad 12 · norte',
+      coordenada: barriosUnidosLoc,
+    },
+    {
+      id: 'loc-teusaquillo',
+      nombre: 'Teusaquillo',
+      detalle: 'Localidad 13 · centro',
+      coordenada: teusaquilloLoc,
+    },
+    {
+      id: 'loc-los-martires',
+      nombre: 'Los Mártires',
+      detalle: 'Localidad 14 · centro',
+      coordenada: losMartiresLoc,
+    },
+    {
+      id: 'loc-antonio-narino',
+      nombre: 'Antonio Nariño',
+      detalle: 'Localidad 15 · centro-sur',
+      coordenada: antonioNarinoLoc,
+    },
+    {
+      id: 'loc-puente-aranda',
+      nombre: 'Puente Aranda',
+      detalle: 'Localidad 16 · centro-occidente',
+      coordenada: puenteArandaLoc,
+    },
+    {
+      id: 'loc-la-candelaria',
+      nombre: 'La Candelaria',
+      detalle: 'Localidad 17 · centro histórico',
+      coordenada: candelariaLoc,
+    },
+    {
+      id: 'loc-rafael-uribe',
+      nombre: 'Rafael Uribe Uribe',
+      detalle: 'Localidad 18 · sur',
+      coordenada: rafaelUribeLoc,
+    },
+    {
+      id: 'loc-ciudad-bolivar',
+      nombre: 'Ciudad Bolívar',
+      detalle: 'Localidad 19 · sur',
+      coordenada: ciudadBolivarLoc,
+    },
+    {
+      id: 'loc-sumapaz',
+      nombre: 'Sumapaz',
+      detalle: 'Localidad 20 · zona rural y páramo',
+      coordenada: sumapazLoc,
     },
   ];
 

@@ -5,10 +5,11 @@
  * instancia, de modo que una coordenada siempre representa un punto válido.
  */
 export class Coordenada {
-  public static readonly LATITUD_MINIMA_BOGOTA = 4.45;
-  public static readonly LATITUD_MAXIMA_BOGOTA = 4.85;
-  public static readonly LONGITUD_MINIMA_BOGOTA = -74.25;
-  public static readonly LONGITUD_MAXIMA_BOGOTA = -73.98;
+  // Límites que cubren el área urbana y rural de Bogotá D.C., incluida Sumapaz.
+  public static readonly LATITUD_MINIMA_BOGOTA = 3.95;
+  public static readonly LATITUD_MAXIMA_BOGOTA = 4.9;
+  public static readonly LONGITUD_MINIMA_BOGOTA = -74.35;
+  public static readonly LONGITUD_MAXIMA_BOGOTA = -73.95;
   public static readonly COTA_POR_DEFECTO = 2600;
 
   private readonly _latitud: number;

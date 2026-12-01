@@ -24,6 +24,7 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
 - [Stack tecnológico](#stack-tecnológico)
 - [Inicio rápido](#inicio-rápido)
 - [Uso de la interfaz](#uso-de-la-interfaz)
+- [Diccionario ciudadano](#diccionario-ciudadano)
 - [Arquitectura](#arquitectura)
 - [Modelo de dominio](#modelo-de-dominio)
 - [Modelo de eventos hídricos](#modelo-de-eventos-hídricos)
@@ -47,8 +48,12 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
   haciendo clic en el mapa.
 - Leyenda cartográfica **Convenciones** siempre visible en el mapa: explica los
   colores de los tramos viales y los iconos de cada evento hídrico.
-- Filtro rápido por localidad (**Todas, Kennedy, Fontibón, Puente Aranda,
-  Suba**) que centra el mapa automáticamente en la zona elegida.
+- Filtro rápido por localidad con **Todas** y las **20 localidades oficiales de
+  Bogotá D.C.** (incluida Sumapaz), que centra el mapa automáticamente en la
+  zona elegida.
+- **Diccionario ciudadano** buscable con 17 términos hídricos, geodésicos y de
+  movilidad, cada uno con definición y ejemplo en Bogotá. Los términos clave de
+  los popups y formularios incluyen una ayuda contextual `?`.
 - Botón **Calcular ruta** con confirmación visual del resultado y avisos
   amigables cuando el origen y el destino son iguales o no existe un camino
   posible.
@@ -61,8 +66,10 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
 
 ### Visualización geoespacial
 
-- Mapa interactivo Leaflet centrado en Bogotá con teselas oscuras de CARTO y
-  atribución de OpenStreetMap.
+- Mapa interactivo Leaflet centrado en Bogotá con teselas gratuitas de
+  **OpenStreetMap** (sin API key) y un filtro CSS oscuro que conserva la
+  estética de la aplicación. La atribución a los colaboradores de
+  OpenStreetMap permanece visible.
 - Malla vial coloreada según su vulnerabilidad hídrica:
   - **Verde:** pendiente adecuada y sin eventos activos.
   - **Amarillo:** pendiente plana (`|m| < 0.5 %`), propensa a acumulación.
@@ -74,7 +81,8 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
   datos de sus dos nodos y los eventos su cota y radio.
 - Puntos de interés (POI) de referencia: Aeropuerto El Dorado, Portal Suba,
   Salitre Plaza, Plaza de Bolívar, El Tintal, Fontibón, Kennedy y Puente
-  Aranda, entre otros.
+  Aranda, además de un punto por cada una de las 20 localidades para calcular
+  rutas entre cualquier par de ellas.
 
 ### Enrutamiento comparado
 
@@ -123,7 +131,7 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
 | --- | --- |
 | Interfaz | React 19 + TypeScript (`strict`) |
 | Build | Vite 8 + Rolldown |
-| Mapas | Leaflet 1.9 + CARTO Dark Matter |
+| Mapas | Leaflet 1.9 + OpenStreetMap (teselas gratuitas, filtro oscuro) |
 | Geodesia | `proj4` (EPSG:4326, EPSG:9377, EPSG:3116) |
 | Iconografía | `lucide-react` |
 | Estilos | CSS propio con variables de tema |
@@ -172,17 +180,19 @@ El build ejecuta primero `tsc -b` (chequeo estricto de tipos) y luego
 
 ## Uso de la interfaz
 
-1. **Lee la guía y las convenciones.** La guía rápida del panel lateral resume
-   los tres pasos; la leyenda del mapa explica los colores de los tramos y los
-   iconos de los eventos.
+1. **Lee la guía, las convenciones y el diccionario.** La guía rápida del panel
+   lateral resume los tres pasos; la leyenda del mapa explica los colores de los
+   tramos y los iconos de los eventos; el botón **Diccionario** abre la búsqueda
+   de términos ciudadanos.
 2. **Explora el mapa.** Cada tramo muestra su color de vulnerabilidad; al
    pasar el cursor se resalta y al hacer clic se abre su popup con coordenadas,
    cota, longitud y pendiente.
 3. **Consulta un evento.** Los marcadores violeta, ámbar y rojo identifican
    encharcamientos, sumideros y desbordamientos. El popup incluye las
    coordenadas en ambos sistemas, la cota y el radio de afectación.
-4. **Elige una localidad.** Usa el filtro **Todas, Kennedy, Fontibón, Puente
-   Aranda o Suba** para centrar el mapa en esa zona.
+4. **Elige una localidad.** Usa el filtro con **Todas** y las 20 localidades
+   oficiales de Bogotá para centrar el mapa en esa zona. Sumapaz también está
+   disponible y el mapa se aleja para abarcar la zona rural.
 5. **Calcula una ruta.** Elige origen y destino en el panel lateral. La ruta
    tradicional y la segura se dibujan al mismo tiempo; pulsa **Calcular ruta**
    para recibir una confirmación con las distancias.
@@ -198,6 +208,28 @@ El build ejecuta primero `tsc -b` (chequeo estricto de tipos) y luego
    arquitectura) descarga el estado completo como `.geojson` o recupera los
    datos iniciales de Bogotá si el almacenamiento local se borró o quedó con
    pruebas.
+
+---
+
+## Diccionario ciudadano
+
+El botón **Diccionario** de la cabecera abre un modal buscable con **17
+términos** explicados sin lenguaje técnico. Cada ficha incluye una categoría,
+una definición y un ejemplo práctico en Bogotá. La búsqueda ignora tildes y
+mayúsculas.
+
+Categorías y ejemplos de términos:
+
+- **Agua y riesgo:** encharcamiento, tirante de agua, sumidero, desbordamiento.
+- **Red vial:** nodo, tramo vial, pendiente longitudinal, cota ortométrica,
+  malla vial.
+- **Geodesia:** MAGNA-SIRGAS, EPSG:9377, coordenadas WGS84.
+- **Datos:** GeoJSON, índice de vulnerabilidad.
+- **Rutas:** ruta segura en lluvias, algoritmo de Dijkstra, radio de afectación,
+  localidad.
+
+Además, los términos clave de los popups y formularios muestran una ayuda
+contextual `?` con la misma explicación al pasar el cursor o enfocar el icono.
 
 ---
 
@@ -227,6 +259,7 @@ src/
 │           └── EstrategiaCostoRuta.ts  # patrón Strategy
 ├── data/
 │   ├── bogotaGeoData.ts            # red de la app + RepositorioGeoespacial
+│   ├── glosario.ts                 # 17 términos del diccionario ciudadano
 │   ├── redBogota.ts                # red ligera de ejemplo
 │   └── mockBogota.ts               # re-export de compatibilidad
 ├── components/
@@ -408,19 +441,20 @@ proyección; el desnivel se calcula directamente entre cotas ortométricas.
 ## Red geoespacial
 
 La red de la interfaz vive en `src/data/bogotaGeoData.ts` y se construye con las
-mismas clases del dominio sobre corredores reales del occidente y
-centro-occidente de Bogotá:
+mismas clases del dominio sobre corredores reales de Bogotá. Cubre el
+occidente, el centro y las conexiones hacia las 20 localidades:
 
-- **33 nodos** y **42 tramos** bidireccionales.
-- **16 eventos** precargados: 6 `EncharcamientoVia`, 5 `SumideroObstruido` y 5
-  `DesbordamientoCanal`.
-- **15 puntos de interés**.
-- Cotas entre **2545 y 2580 m.s.n.m.**
-- Todos los eventos están asociados a tramos con pendiente absoluta menor a
-  **0.4 %** (máximo observado: **0.197 %**), que son los puntos críticos de
-  acumulación.
+- **54 nodos** y **76 tramos** bidireccionales.
+- **35 eventos** precargados: 13 `EncharcamientoVia`, 12 `SumideroObstruido` y
+  10 `DesbordamientoCanal`.
+- **35 puntos de interés**: 15 hitos urbanos y un punto por cada localidad.
+- Cotas urbanas entre **2545 y 2705 m.s.n.m.**; Sumapaz alcanza
+  **3500 m.s.n.m.**
+- Todos los eventos están asociados a tramos de pendiente plana
+  (`|m| < 0.4 %`), que son los puntos críticos de acumulación.
 - Corredores: Av. Suba, Calle 80, Av. Boyacá, Av. Ciudad de Cali, Av. Las
-  Américas, Calle 13, Av. 68, NQS, Fontibón, El Tintal y Aeropuerto El Dorado.
+  Américas, Calle 13, Av. 68, NQS, Fontibón, El Tintal, Aeropuerto El Dorado y
+  las vías de acceso a Usme y Sumapaz.
 
 `src/data/redBogota.ts` se conserva como red ligera de ejemplo (**15 nodos**,
 **25 tramos** y **7 eventos**) para pruebas aisladas del dominio; la interfaz
@@ -431,7 +465,7 @@ no la utiliza.
 ## Persistencia y GeoJSON
 
 `RepositorioGeoespacial` carga la red inicial, persiste cada cambio en
-`localStorage` (clave `encharcamientos.bogota.geoespacial.v1`), notifica a sus
+`localStorage` (clave `encharcamientos.bogota.geoespacial.v2`), notifica a sus
 suscriptores y permite importar/exportar el estado completo como
 **FeatureCollection** estándar.
 
@@ -506,9 +540,14 @@ const repoPruebas = new RepositorioGeoespacial({
 | --- | --- |
 | `npm run build` | ✅ Sin errores de TypeScript ni advertencias. |
 | `npm run lint` | ✅ 0 errores, 0 advertencias. |
-| Consola del navegador | ✅ Sin errores en carga, rutas, reportes y exportación. |
-| Responsive | ✅ Verificado a 390 px: mapa arriba, panel abajo, sin scroll horizontal. |
-| Persistencia | ✅ Reporte y resolución sobreviven a la recarga. |
+| Mapa base | ✅ Teselas de OpenStreetMap cargadas sin API key ni mensajes de clave. |
+| Filtro de localidades | ✅ 21 opciones: Todas + las 20 localidades oficiales. |
+| Diccionario | ✅ 17 términos; la búsqueda «tirante» filtra a 1 ficha. |
+| Ayudas contextuales | ✅ Iconos `?` con `title` y `aria-label` en nodos, pendiente, cota, tirante y MAGNA-SIRGAS. |
+| Rutas entre localidades | ✅ Sumapaz ↔ Usaquén calcula 53.474 m y dibuja ambas alternativas. |
+| Consola del navegador | ✅ Sin errores ni advertencias en carga, rutas, reportes y exportación. |
+| Responsive | ✅ Sin desbordamiento horizontal; mapa arriba y panel abajo en móvil. |
+| Persistencia | ✅ Reporte y resolución sobreviven a la recarga (`v2`). |
 | GeoJSON | ✅ Exportación e importación con nodos, tramos, eventos y POI. |
 
 ---

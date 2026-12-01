@@ -22,6 +22,7 @@ import {
   Radio,
   RotateCcw,
   Route,
+  Search,
   ShieldAlert,
   Shuffle,
   TrendingUp,
@@ -30,10 +31,13 @@ import {
 } from 'lucide-react';
 import { MapView, type VistaMapa } from './components/MapView';
 import {
+  LOCALIDADES_BOGOTA,
+  LOCALIDAD_TODAS,
   obtenerRepositorioGeoespacial,
   type NuevoReporteCiudadano,
   type PuntoInteresGeo,
 } from './data/bogotaGeoData';
+import { GLOSARIO_CIUDADANO } from './data/glosario';
 import { Coordenada } from './domain/geodesia/Coordenada';
 import {
   DesbordamientoCanal,
@@ -47,61 +51,10 @@ import type { TramoVial } from './domain/red/TramoVial';
 import './App.css';
 
 type TipoEventoFormulario = 'encharcamiento' | 'sumidero' | 'desbordamiento';
-type VistaModal = 'reporte' | 'arquitectura' | null;
+type VistaModal = 'reporte' | 'arquitectura' | 'diccionario' | null;
 type DetalleRuta = 'segura' | 'tradicional';
 type FiltroEventos = 'todos' | 'activos' | 'resueltos';
-type LocalidadMapa =
-  | 'todas'
-  | 'kennedy'
-  | 'fontibon'
-  | 'puente-aranda'
-  | 'suba';
-
-interface LocalidadConfig {
-  readonly id: LocalidadMapa;
-  readonly etiqueta: string;
-  readonly latitud: number;
-  readonly longitud: number;
-  readonly zoom: number;
-}
-
-const LOCALIDADES: readonly LocalidadConfig[] = [
-  {
-    id: 'todas',
-    etiqueta: 'Todas',
-    latitud: 4.665,
-    longitud: -74.1,
-    zoom: 12,
-  },
-  {
-    id: 'kennedy',
-    etiqueta: 'Kennedy',
-    latitud: 4.628,
-    longitud: -74.135,
-    zoom: 14,
-  },
-  {
-    id: 'fontibon',
-    etiqueta: 'Fontibón',
-    latitud: 4.676,
-    longitud: -74.145,
-    zoom: 14,
-  },
-  {
-    id: 'puente-aranda',
-    etiqueta: 'Puente Aranda',
-    latitud: 4.635,
-    longitud: -74.105,
-    zoom: 14,
-  },
-  {
-    id: 'suba',
-    etiqueta: 'Suba',
-    latitud: 4.715,
-    longitud: -74.075,
-    zoom: 14,
-  },
-];
+type LocalidadMapa = string;
 
 const VELOCIDAD_PROMEDIO_KMH = 22;
 const MINUTOS_POR_EVENTO_ACTIVO = 2;
@@ -144,6 +97,26 @@ function formatearTiempo(minutos: number): string {
   const horas = Math.floor(total / 60);
   const resto = total % 60;
   return `${horas} h ${resto} min`;
+}
+
+function normalizarTexto(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es-CO');
+}
+
+function AyudaTermino({ texto }: { readonly texto: string }) {
+  return (
+    <span
+      className="help-icon"
+      role="img"
+      aria-label={texto}
+      title={texto}
+    >
+      ?
+    </span>
+  );
 }
 
 function desnivelAcumulado(ruta: ResultadoRuta | null): number {
@@ -297,6 +270,7 @@ export function App() {
   const [vistaMapa, setVistaMapa] = useState<VistaMapa | null>(null);
 
   const [vistaModal, setVistaModal] = useState<VistaModal>(null);
+  const [busquedaDiccionario, setBusquedaDiccionario] = useState('');
   const [toast, setToast] = useState<string | null>(null);
 
   const [tipoEvento, setTipoEvento] =
@@ -336,6 +310,20 @@ export function App() {
     [repositorio, versionRed],
   );
   const { grafo, tramos, eventos, puntos } = red;
+
+  const glosarioFiltrado = useMemo(() => {
+    const consulta = normalizarTexto(busquedaDiccionario.trim());
+
+    if (consulta.length === 0) {
+      return GLOSARIO_CIUDADANO;
+    }
+
+    return GLOSARIO_CIUDADANO.filter((termino) =>
+      normalizarTexto(
+        `${termino.termino} ${termino.categoria} ${termino.definicion} ${termino.ejemplo}`,
+      ).includes(consulta),
+    );
+  }, [busquedaDiccionario]);
 
   // Si una red importada no trae puntos de interés, se usan sus nodos.
   const puntosSeleccion = useMemo<PuntoInteresGeo[]>(() => {
@@ -464,9 +452,9 @@ export function App() {
 
   const seleccionarLocalidad = (id: LocalidadMapa) => {
     const localidad =
-      LOCALIDADES.find((item) => item.id === id) ?? LOCALIDADES[0];
+      LOCALIDADES_BOGOTA.find((item) => item.id === id) ?? LOCALIDAD_TODAS;
 
-    setLocalidadMapa(id);
+    setLocalidadMapa(localidad.id);
     setVistaMapa({
       id: `${localidad.id}-${Date.now()}`,
       latitud: localidad.latitud,
@@ -511,6 +499,11 @@ export function App() {
 
   const abrirArquitectura = () => {
     setVistaModal('arquitectura');
+  };
+
+  const abrirDiccionario = () => {
+    setBusquedaDiccionario('');
+    setVistaModal('diccionario');
   };
 
   const manejarClicMapa = (latitudMapa: number, longitudMapa: number) => {
@@ -631,12 +624,12 @@ export function App() {
     setOrigenId('aeropuerto');
     setDestinoId('calle26-100');
     setFiltroEventos('activos');
-    setLocalidadMapa('todas');
+    setLocalidadMapa(LOCALIDAD_TODAS.id);
     setVistaMapa({
-      id: `todas-${Date.now()}`,
-      latitud: 4.665,
-      longitud: -74.1,
-      zoom: 12,
+      id: `${LOCALIDAD_TODAS.id}-${Date.now()}`,
+      latitud: LOCALIDAD_TODAS.latitud,
+      longitud: LOCALIDAD_TODAS.longitud,
+      zoom: LOCALIDAD_TODAS.zoom,
     });
     setToast(
       'Datos iniciales de Bogotá restaurados: red vial, eventos y puntos de interés recuperados.',
@@ -664,7 +657,20 @@ export function App() {
             <span className="status-pill__dot" />
             {eventosActivos.length} alertas activas
           </span>
-          <span className="epsg-pill">EPSG:4326 → 9377</span>
+          <span className="epsg-pill">
+            EPSG:4326 → 9377
+            <AyudaTermino texto="MAGNA-SIRGAS EPSG:9377 es el sistema oficial de coordenadas planas de Colombia; permite medir distancias exactas en metros." />
+          </span>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={abrirDiccionario}
+            aria-label="Abrir diccionario ciudadano"
+            title="Abrir diccionario ciudadano"
+          >
+            <BookOpen aria-hidden="true" />
+            <span>Diccionario</span>
+          </button>
           <button
             type="button"
             className="btn btn--ghost"
@@ -672,7 +678,7 @@ export function App() {
             aria-label="Abrir arquitectura POO y geodesia"
             title="Abrir arquitectura POO y geodesia"
           >
-            <BookOpen aria-hidden="true" />
+            <Layers aria-hidden="true" />
             <span>Arquitectura</span>
           </button>
           <button
@@ -741,7 +747,9 @@ export function App() {
               <label className="field">
                 <span className="field__label">
                   <span className="field__dot field__dot--origen">A</span>
-                  Nodo de origen
+                  Nodo{' '}
+                  <AyudaTermino texto="Un nodo es un punto o intersección clave de una vía donde se unen dos o más calles." />
+                  {' '}de origen
                 </span>
                 <span className="select-wrap">
                   <MapPin aria-hidden="true" />
@@ -771,7 +779,9 @@ export function App() {
               <label className="field">
                 <span className="field__label">
                   <span className="field__dot field__dot--destino">B</span>
-                  Nodo de destino
+                  Nodo{' '}
+                  <AyudaTermino texto="Un nodo es un punto o intersección clave de una vía donde se unen dos o más calles." />
+                  {' '}de destino
                 </span>
                 <span className="select-wrap">
                   <Navigation aria-hidden="true" />
@@ -1157,7 +1167,7 @@ export function App() {
               <span>Localidad</span>
             </span>
             <div className="locality-filter__options">
-              {LOCALIDADES.map((localidad) => (
+              {LOCALIDADES_BOGOTA.map((localidad) => (
                 <button
                   key={localidad.id}
                   type="button"
@@ -1165,9 +1175,10 @@ export function App() {
                     localidadMapa === localidad.id ? 'is-active' : ''
                   }
                   aria-pressed={localidadMapa === localidad.id}
+                  title={`Centrar el mapa en ${localidad.nombre}`}
                   onClick={() => seleccionarLocalidad(localidad.id)}
                 >
-                  {localidad.etiqueta}
+                  {localidad.nombre}
                 </button>
               ))}
             </div>
@@ -1181,7 +1192,10 @@ export function App() {
             </div>
             <div className="map-hud__divider" />
             <div className="map-hud__item">
-              <span>Nodos</span>
+              <span>
+                Nodos
+                <AyudaTermino texto="Un nodo es un punto o intersección clave de una vía donde se unen dos o más calles." />
+              </span>
               <strong>{grafo.obtenerNodos().length}</strong>
               <small>conectados</small>
             </div>
@@ -1207,6 +1221,7 @@ export function App() {
             <span className="map-legend__row">
               <i className="legend-dot legend-dot--warn" />
               Pendiente plana · &lt; 0.5 %
+              <AyudaTermino texto="La pendiente longitudinal es la inclinación de la vía. Si es menor al 0.5 %, el agua lluvia corre muy lento y tiende a empozarse." />
             </span>
             <span className="map-legend__row">
               <i className="legend-dot legend-dot--danger" />
@@ -1357,7 +1372,10 @@ export function App() {
                   />
                 </label>
                 <label className="field">
-                  <span className="field__label">Cota (m.s.n.m.)</span>
+                  <span className="field__label">
+                    Cota (m.s.n.m.)
+                    <AyudaTermino texto="La cota ortométrica es la altura de un punto medida en metros sobre el nivel del mar. En Bogotá ronda entre 2.540 y 2.650 m en la zona urbana." />
+                  </span>
                   <input
                     type="number"
                     step="1"
@@ -1371,7 +1389,7 @@ export function App() {
               <p className="coordinate-hint">
                 <Info aria-hidden="true" />
                 Puedes hacer clic en el mapa para ajustar el punto. Rango
-                válido en Bogotá: lat 4.45–4.85 · lon -74.25 a -73.98.
+                válido en Bogotá: lat 3.95–4.90 · lon -74.35 a -73.95.
               </p>
 
               <fieldset className="severity-picker">
@@ -1401,7 +1419,10 @@ export function App() {
 
               {tipoEvento === 'encharcamiento' && (
                 <label className="field">
-                  <span className="field__label">Tirante de agua (cm)</span>
+                  <span className="field__label">
+                    Tirante de agua (cm)
+                    <AyudaTermino texto="El tirante de agua es la profundidad o altura que alcanza el agua empozada sobre el pavimento." />
+                  </span>
                   <input
                     type="number"
                     step="1"
@@ -1472,6 +1493,94 @@ export function App() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {vistaModal === 'diccionario' && (
+        <div className="modal-backdrop" role="presentation">
+          <div
+            className="modal modal--glossary"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-diccionario"
+          >
+            <div className="modal__header">
+              <div>
+                <span className="eyebrow">Lenguaje claro</span>
+                <h2 id="titulo-diccionario">Diccionario ciudadano</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setVistaModal(null)}
+                aria-label="Cerrar diccionario"
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="glossary-body">
+              <p className="glossary-intro">
+                Todos los términos de la plataforma explicados sin lenguaje
+                técnico, con un ejemplo práctico en Bogotá.
+              </p>
+
+              <div className="glossary-search">
+                <Search aria-hidden="true" />
+                <input
+                  type="search"
+                  value={busquedaDiccionario}
+                  onChange={(event) =>
+                    setBusquedaDiccionario(event.target.value)
+                  }
+                  placeholder="Buscar un término..."
+                  aria-label="Buscar un término del diccionario"
+                />
+                {busquedaDiccionario.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setBusquedaDiccionario('')}
+                    aria-label="Limpiar búsqueda"
+                    title="Limpiar búsqueda"
+                  >
+                    <X aria-hidden="true" />
+                  </button>
+                )}
+                <span>
+                  {glosarioFiltrado.length}{' '}
+                  {glosarioFiltrado.length === 1 ? 'término' : 'términos'}
+                </span>
+              </div>
+
+              {glosarioFiltrado.length > 0 ? (
+                <div className="glossary-grid">
+                  {glosarioFiltrado.map((termino) => (
+                    <article className="glossary-card" key={termino.id}>
+                      <div className="glossary-card__head">
+                        <span className="glossary-card__category">
+                          {termino.categoria}
+                        </span>
+                        <h3>{termino.termino}</h3>
+                      </div>
+                      <p>{termino.definicion}</p>
+                      <p className="glossary-card__example">
+                        <b>Ejemplo en Bogotá:</b> {termino.ejemplo}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="glossary-empty">
+                  <Info aria-hidden="true" />
+                  <p>
+                    No encontramos un término relacionado con{' '}
+                    <b>“{busquedaDiccionario}”</b>. Prueba con otra palabra,
+                    como “nodo”, “pendiente” o “MAGNA-SIRGAS”.
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
