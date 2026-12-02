@@ -19,7 +19,7 @@ dependencia, y las fórmulas geodésicas y de enrutamiento implementadas.
 - [4. Relaciones entre clases](#4-relaciones-entre-clases)
 - [5. Principios POO y patrones](#5-principios-poo-y-patrones)
 - [6. Geodesia y fórmulas](#6-geodesia-y-fórmulas)
-- [7. Enrutamiento con Dijkstra](#7-enrutamiento-con-dijkstra)
+- [7. Enrutamiento con Dijkstra y OSRM](#7-enrutamiento-con-dijkstra-y-osrm)
 - [8. Capa de aplicación y persistencia](#8-capa-de-aplicación-y-persistencia)
 - [9. Flujos dinámicos](#9-flujos-dinámicos)
 - [10. Decisiones de diseño](#10-decisiones-de-diseño)
@@ -51,10 +51,20 @@ flowchart TB
         Ev["EventoHidrico<br/>EncharcamientoVia<br/>SumideroObstruido<br/>DesbordamientoCanal"]
         Red["NodoVial · TramoVial<br/>GrafoVialBogota"]
         Str["EstrategiaCostoRuta<br/>EstrategiaRutaMasCorta<br/>EstrategiaRutaSeguraLluvia"]
+        Rut["EstrategiaTransporte<br/>ModoCarro · ModoMoto · ModoBicicleta<br/>ModoTransportePublico · ModoPeaton"]
+        Enr["EnrutadorVialReal"]
+        Ruta["RutaReal<br/>PasoRutaReal"]
+        GeoNom["GeocodificadorNominatim"]
     end
 
     App --> Repo
     Map --> App
+    App --> Enr
+    App --> GeoNom
+    Enr --> Rut
+    Enr --> Ruta
+    Enr --> Ev
+    Enr --> Geo
     Repo --> GeoJSON
     Repo --> Red
     Repo --> Ev
@@ -265,6 +275,95 @@ classDiagram
         +eventosActivos EventoHidrico[]
     }
 
+    class EstrategiaTransporte {
+        <<abstract>>
+        -_id ModoTransporteId
+        -_etiqueta string
+        -_perfilOSRM PerfilOSRM
+        -_velocidadPromedioKmh number
+        -_tiranteMaximoCm number
+        -_color string
+        -_factorTransito number
+        +puedeTransitarEvento(evento EventoHidrico) boolean
+        +calcularTiempoMinutos(distanciaMetros number, eventosCruzados number) number
+        +puntajePreferencia(geometria Coordenada[], transformador TransformadorGeodesico) number
+    }
+
+    class ModoCarro {
+        +perfilOSRM = driving
+        +tiranteMaximoCm = 18
+    }
+
+    class ModoMoto {
+        +perfilOSRM = driving
+        +tiranteMaximoCm = 8
+    }
+
+    class ModoBicicleta {
+        +perfilOSRM = cycling
+        +tiranteMaximoCm = 3
+    }
+
+    class ModoTransportePublico {
+        +perfilOSRM = driving
+        +tiranteMaximoCm = 15
+        +corredoresTroncales CorredorTroncal[]
+    }
+
+    class ModoPeaton {
+        +perfilOSRM = foot
+        +tiranteMaximoCm = 0
+    }
+
+    class ConflictoHidrico {
+        +evento EventoHidrico
+        +distanciaMetros number
+        +bloqueada boolean
+    }
+
+    class RutaReal {
+        -_geometria Coordenada[]
+        -_distanciaMetros number
+        -_estrategia EstrategiaTransporte
+        -_pasos PasoRutaReal[]
+        -_conflictos ConflictoHidrico[]
+        -_waypoints Coordenada[]
+        +tiempoMinutos number
+        +eventosActivos EventoHidrico[]
+        +eventosBloqueantes EventoHidrico[]
+        +firmaGeometria string
+    }
+
+    class EnrutadorVialReal {
+        -_transformador TransformadorGeodesico
+        -_resolverCota Function
+        +calcularRutas(origen, destino, estrategia, eventos) Promise
+        -_consultarOSRM(...) Promise
+        -_detectarConflictos(...) ConflictoHidrico[]
+        -_calcularWaypoint(...) Coordenada
+    }
+
+    class GeocodificadorNominatim {
+        -_ultimaConsulta number
+        +buscar(texto string) Promise
+        +reversa(latitud number, longitud number) Promise
+    }
+
+    EstrategiaTransporte <|-- ModoCarro
+    EstrategiaTransporte <|-- ModoMoto
+    EstrategiaTransporte <|-- ModoBicicleta
+    EstrategiaTransporte <|-- ModoTransportePublico
+    EstrategiaTransporte <|-- ModoPeaton
+
+    EnrutadorVialReal ..> EstrategiaTransporte : consulta perfil y tolerancia
+    EnrutadorVialReal ..> RutaReal : construye
+    EnrutadorVialReal ..> EventoHidrico : detecta conflictos
+    EnrutadorVialReal ..> Coordenada : proyecta vértices
+    RutaReal *-- "1" EstrategiaTransporte : _estrategia
+    RutaReal o-- "0..*" ConflictoHidrico : _conflictos
+    ConflictoHidrico --> "1" EventoHidrico : evento
+    GeocodificadorNominatim ..> Coordenada : produce
+
     EventoHidrico <|-- EncharcamientoVia
     EventoHidrico <|-- SumideroObstruido
     EventoHidrico <|-- DesbordamientoCanal
@@ -299,6 +398,10 @@ classDiagram
 | `SeveridadEvento` | `eventos/EventoHidrico.ts` | `1 \| 2 \| 3` |
 | `TipoVia` | `red/TramoVial.ts` | `'Arterial' \| 'Intermedia' \| 'Local'` |
 | `ModoRuta` | `red/ModoRuta.ts` | `'RUTA_MAS_CORTA' \| 'RUTA_SEGURA_LLUVIA'` |
+| `ModoTransporteId` | `rutas/EstrategiaTransporte.ts` | `'carro' \| 'moto' \| 'bicicleta' \| 'transporte-publico' \| 'peaton'` |
+| `PerfilOSRM` | `rutas/EstrategiaTransporte.ts` | `'driving' \| 'cycling' \| 'foot'` |
+| `ParametrosRutaReal` | `rutas/RutaReal.ts` | Entrada inmutable que construye una `RutaReal`. |
+| `ConflictoHidrico` | `rutas/RutaReal.ts` | Evento, distancia al recorrido y si bloquea el modo. |
 | `PuntoProyectado` | `geodesia/TransformadorGeodesico.ts` | `{ x: number; y: number }` |
 | `SistemaProyeccion` | `geodesia/TransformadorGeodesico.ts` | `'ORIGEN_NACIONAL' \| 'BOGOTA'` |
 | `Arista` | `red/GrafoVialBogota.ts` | `{ nodoId: string; tramo: TramoVial }` (privado del módulo) |
@@ -533,7 +636,7 @@ resultado = round(clamp(índice, 0, 100))
 | `obtenerNodoDeMenorCosto(noVisitados, distancias)` | `string \| null` | `private`; selección lineal del siguiente nodo. |
 
 Complejidad: **O(V² + E)** por la búsqueda lineal del nodo de menor costo, con
-`V` nodos y `E` aristas. Para la red de demostración (33 nodos, 42 tramos) es
+`V` nodos y `E` aristas. Para la red actual de la aplicación (54 nodos, 76 tramos) es
 más que suficiente.
 
 ### 3.8 Estrategias de costo (patrón Strategy)
@@ -578,6 +681,135 @@ export const ModoRuta = {
 Se evita `enum` para cumplir `erasableSyntaxOnly`. `ETIQUETAS_MODO` centraliza
 las etiquetas legibles usadas por la interfaz.
 
+### 3.10 `EstrategiaTransporte` — clase abstracta (patrón Strategy)
+
+**Archivo:** `src/domain/rutas/EstrategiaTransporte.ts`
+
+Modela un modo de transporte y encapsula sus reglas de enrutamiento. Tiene
+constructor `protected`, campos `private readonly` y cinco subclases concretas.
+`EnrutadorVialReal` depende solo de esta abstracción; nunca pregunta por el
+modo con condicionales.
+
+| Miembro | Tipo | Visibilidad | Descripción |
+| --- | --- | --- | --- |
+| `_id` | `ModoTransporteId` | `private readonly` | Identificador del modo. |
+| `_perfilOSRM` | `PerfilOSRM` | `private readonly` | Perfil vial enviado a OSRM. |
+| `_velocidadPromedioKmh` | `number` | `private readonly` | Velocidad para estimar el tiempo. |
+| `_tiranteMaximoCm` | `number` | `private readonly` | Profundidad máxima que el modo tolera. |
+| `_color` | `string` | `private readonly` | Color de la ruta segura en el mapa. |
+| `_factorTransito` | `number` | `private readonly` | Demora adicional por semáforos y tráfico. |
+| `_minutosPorEvento` | `number` | `private readonly` | Demora al cruzar un evento. |
+| `_priorizaTroncales` | `boolean` | `private readonly` | Activa la preferencia por troncales. |
+
+| Método | Retorno | Descripción |
+| --- | --- | --- |
+| `constructor(parametros)` | — | `protected`; valida velocidad y tirante. |
+| `puedeTransitarEvento(evento)` | `boolean` | Polimórfico: los encharcamientos se comparan con el tirante; sumideros y desbordamientos bloquean todos los modos. |
+| `calcularTiempoMinutos(distancia, eventos)` | `number` | Aplica velocidad, factor de tránsito y demora por evento. |
+| `puntajePreferencia(geometria, transformador)` | `number` | Puntaje de cercanía a corredores preferidos; por defecto `0`. |
+| `corredoresTroncales` | `CorredorTroncal[]` | Getter; solo el modo público devuelve corredores. |
+
+| Subclase | Perfil OSRM | Velocidad | Tirante máximo | Prioriza troncales |
+| --- | --- | --- | --- | --- |
+| `ModoCarro` | `driving` | 24 km/h | 18 cm | No |
+| `ModoMoto` | `driving` | 29 km/h | 8 cm | No |
+| `ModoBicicleta` | `cycling` | 15 km/h | 3 cm | No |
+| `ModoTransportePublico` | `driving` | 21 km/h | 15 cm | Sí |
+| `ModoPeaton` | `foot` | 5 km/h | 0 cm | No |
+
+```text
+tiempo = (distancia / (velocidadKmh × 1000 / 60)) × factorTransito
+       + eventosCruzados × minutosPorEvento
+```
+
+La fábrica `obtenerEstrategiaTransporte(modo)` se apoya en
+`ESTRATEGIAS_TRANSPORTE` y devuelve la instancia correspondiente.
+
+### 3.11 `EnrutadorVialReal` — servicio de enrutamiento con OSRM
+
+**Archivo:** `src/domain/rutas/EnrutadorVialReal.ts`
+
+Servicio sin estado de sesión que consulta el servidor público de OSRM. Recibe
+un `TransformadorGeodesico` para proyectar los vértices y un `resolverCota`
+opcional para estimar la altura de cada punto desde la red local.
+
+| Miembro | Tipo | Visibilidad | Descripción |
+| --- | --- | --- | --- |
+| `_transformador` | `TransformadorGeodesico` | `private readonly` | Convierte latitud/longitud a EPSG:9377. |
+| `_resolverCota` | `(lat, lon) => number` | `private readonly` | Cota aproximada para cada vértice. |
+
+| Método | Retorno | Descripción |
+| --- | --- | --- |
+| `calcularRutas(origen, destino, estrategia, eventos)` | `Promise<{ tradicional, segura }>` | Consulta OSRM y construye ambas rutas. |
+| `_consultarOSRM(...)` | `Promise<RespuestaOSRM>` | Solicita `/route/v1/` con `alternatives=true`. |
+| `_detectarConflictos(...)` | `ConflictoHidrico[]` | Compara cada evento activo con la polilínea. |
+| `_calcularWaypoint(...)` | `Coordenada \| null` | Usa `/nearest/v1/` para bordear una zona bloqueada. |
+
+La consulta principal es:
+
+```text
+GET https://router.project-osrm.org/route/v1/{perfil}/{lon1},{lat1};{lon2},{lat2}
+    ?overview=full&geometries=geojson&alternatives=true
+```
+
+`perfil` es `driving`, `cycling` o `foot` según la estrategia. La ruta
+tradicional se elige por menor distancia entre las alternativas. La ruta segura
+sigue este orden:
+
+1. Preferir una alternativa sin conflictos hidráulicos.
+2. Si todas tienen conflictos, preferir una sin eventos bloqueantes.
+3. Calcular un waypoint al costado de la zona afectada con `/nearest/v1/` y
+   volver a solicitar `/route/v1/` pasando por ese punto.
+4. Como último recurso, mostrar la alternativa menos afectada y añadir una
+   advertencia visible.
+
+Cada vértice GeoJSON de OSRM se convierte a `Coordenada` con cota estimada. La
+detección de conflictos usa `calcularRadioAfectacionMetros()` del evento y
+`estrategia.puedeTransitarEvento(evento)` para decidir si el cruce es seguro.
+
+### 3.12 `RutaReal` — resultado inmutable de una ruta
+
+**Archivo:** `src/domain/rutas/RutaReal.ts`
+
+| Miembro | Tipo | Descripción |
+| --- | --- | --- |
+| `_geometria` | `Coordenada[]` | Polilínea GeoJSON completa. |
+| `_distanciaMetros` | `number` | Distancia real devuelta por OSRM. |
+| `_duracionSegundos` | `number` | Duración base de OSRM. |
+| `_estrategia` | `EstrategiaTransporte` | Modo que originó la ruta. |
+| `_pasos` | `PasoRutaReal[]` | Indicaciones traducidas al español. |
+| `_conflictos` | `ConflictoHidrico[]` | Eventos activos dentro del radio de afectación. |
+| `_camino` | `'tradicional' \| 'segura'` | Tipo de ruta dibujada. |
+| `_waypoints` | `Coordenada[]` | Desvíos usados para esquivar conflictos. |
+| `_advertencias` | `string[]` | Mensajes cuando no fue posible evitar todos los eventos. |
+
+`PasoRutaReal` traduce maniobras (`depart`, `turn`, `roundabout`, `arrive`,
+etc.) y modificadores (`left`, `right`, `straight`, `uturn`) al español.
+`RutaReal` expone `eventosActivos`, `eventosBloqueantes`, `tiempoMinutos`,
+`color`, `etiqueta` y `firmaGeometria` para comparar rutas sin duplicar lógica
+en React.
+
+### 3.13 `GeocodificadorNominatim` — direcciones y coordenadas
+
+**Archivo:** `src/domain/rutas/GeocodificadorNominatim.ts`
+
+| Método | Retorno | Descripción |
+| --- | --- | --- |
+| `buscar(texto)` | `Promise<ResultadoGeocodificacion[]>` | Busca lugares dentro del `viewbox` de Bogotá. |
+| `reversa(latitud, longitud)` | `Promise<ResultadoGeocodificacion \| null>` | Convierte coordenadas en una dirección legible. |
+
+```text
+GET https://nominatim.openstreetmap.org/search
+    ?format=json&viewbox=-74.25,4.85,-73.98,4.45&bounded=1&q=...
+
+GET https://nominatim.openstreetmap.org/reverse
+    ?format=json&lat=...&lon=...
+```
+
+El servicio mantiene una pausa mínima de 1,1 s entre consultas para respetar
+las políticas de uso de Nominatim. La interfaz consume el singleton
+`geocodificadorNominatim`.
+
 ---
 
 ## 4. Relaciones entre clases
@@ -601,6 +833,14 @@ las etiquetas legibles usadas por la interfaz.
 | `EstrategiaRutaMasCorta` | implementación | `EstrategiaCostoRuta` | — | Cumple el contrato. |
 | `EstrategiaRutaSeguraLluvia` | implementación | `EstrategiaCostoRuta` | — | Cumple el contrato. |
 | `EstrategiaCostoRuta` | dependencia | `TramoVial` | — | Lee longitud, pendiente y eventos activos. |
+| `EstrategiaTransporte` | herencia | `ModoCarro`, `ModoMoto`, `ModoBicicleta`, `ModoTransportePublico`, `ModoPeaton` | — | Cada modo concreto define perfil, velocidad y tolerancia. |
+| `EnrutadorVialReal` | dependencia | `EstrategiaTransporte` | — | Consulta perfil OSRM, tirante y prioridad de troncales. |
+| `EnrutadorVialReal` | dependencia | `RutaReal` | — | Construye el resultado inmutable de cada camino. |
+| `EnrutadorVialReal` | dependencia | `EventoHidrico` | `0..*` | Detecta conflictos y bloqueos sobre la polilínea. |
+| `RutaReal` | composición | `EstrategiaTransporte` | `1` | La ruta no existe sin el modo que la originó. |
+| `RutaReal` | agregación | `ConflictoHidrico` | `0..*` | Los conflictos referencian eventos del repositorio. |
+| `ConflictoHidrico` | dependencia | `EventoHidrico` | `1` | Usa el radio y el tipo del evento. |
+| `GeocodificadorNominatim` | dependencia | `Coordenada` | — | Traduce coordenadas a puntos de ruta. |
 | `TransformadorGeodesico` | dependencia | `Coordenada` | — | Proyecta y compara puntos. |
 
 > **Nota sobre composición vs. agregación:** en TypeScript no hay un mecanismo
@@ -632,7 +872,9 @@ las etiquetas legibles usadas por la interfaz.
 - `EventoHidrico` define el contrato común sin conocer los detalles de cada
   fenómeno.
 - `EstrategiaCostoRuta` abstrae el cálculo del peso de una arista.
-- `ResultadoRuta` abstrae la salida de Dijkstra.
+- `EstrategiaTransporte` abstrae el modo de transporte: perfil OSRM, velocidad,
+  tolerancia al agua y preferencia por troncales.
+- `ResultadoRuta` y `RutaReal` abstraen la salida de los dos motores de ruta.
 - La interfaz pública de `RepositorioGeoespacial` oculta la persistencia, el
   parseo de GeoJSON y la notificación de observadores.
 
@@ -643,10 +885,18 @@ EventoHidrico
 ├── EncharcamientoVia
 ├── SumideroObstruido
 └── DesbordamientoCanal
+
+EstrategiaTransporte
+├── ModoCarro
+├── ModoMoto
+├── ModoBicicleta
+├── ModoTransportePublico
+└── ModoPeaton
 ```
 
-Las subclases reutilizan el constructor protegido y añaden solo su estado
-específico. Todas sobrescriben los tres métodos abstractos.
+Las subclases de evento reutilizan el constructor protegido y añaden solo su
+estado específico. Los cinco modos de transporte reutilizan el constructor
+protegido de `EstrategiaTransporte` y solo cambian sus parámetros de operación.
 
 ### 5.4 Polimorfismo
 
@@ -658,12 +908,20 @@ Dos puntos clave:
 2. **Costo de arista.** Dijkstra llama `estrategia.calcularCosto(tramo)` y
    obtiene un comportamiento distinto según el modo, sin condicionales dentro
    del algoritmo.
+3. **Modo de transporte.** `EnrutadorVialReal` llama
+   `estrategia.puedeTransitarEvento(evento)` y
+   `estrategia.calcularTiempoMinutos(...)`. Carro, moto, bicicleta, transporte
+   público y peatón responden distinto sin que el enrutador conozca sus clases.
 
 ### 5.5 Composición
 
 - `TramoVial` **tiene un** `TransformadorGeodesico` y lo usa para calcular
   longitud y pendiente.
 - `GrafoVialBogota` **tiene** nodos, tramos y un transformador.
+- `EnrutadorVialReal` **tiene** un `TransformadorGeodesico` y un resolvedor de
+  cota; usa la estrategia de transporte como colaborador externo.
+- `RutaReal` **tiene** una estrategia, una polilínea, pasos, conflictos y
+  waypoints.
 - `RepositorioGeoespacial` **tiene** la red completa (grafo, tramos, eventos,
   puntos y transformador).
 
@@ -671,22 +929,23 @@ Dos puntos clave:
 
 | Patrón | Implementación | Beneficio |
 | --- | --- | --- |
-| **Strategy** | `EstrategiaCostoRuta` + dos implementaciones | Cambiar el criterio de ruta sin tocar Dijkstra. |
-| **Singleton (opcional)** | `RepositorioGeoespacial.obtenerInstancia()` | Una única red compartida; el constructor sigue siendo público para pruebas. |
+| **Strategy** | `EstrategiaCostoRuta` + dos implementaciones y `EstrategiaTransporte` + cinco modos | Cambiar el criterio de ruta o el modo de transporte sin tocar los enrutadores. |
+| **Singleton (opcional)** | `RepositorioGeoespacial.obtenerInstancia()` y `geocodificadorNominatim` | Una única red y un único cliente de geocodificación; los constructores siguen públicos para pruebas. |
 | **Observer** | `suscribir()` / `_notificar()` | La UI se actualiza cuando cambia el repositorio. |
 | **Value Object** | `Coordenada` | Igualdad por valor e invariantes garantizadas. |
-| **Factory Method** | `obtenerEstrategia(modo)` y `_crearEvento(reporte, coordenada)` | Centraliza la creación según un discriminante. |
+| **Factory Method** | `obtenerEstrategia(modo)`, `obtenerEstrategiaTransporte(modo)` y `_crearEvento(reporte, coordenada)` | Centraliza la creación según un discriminante. |
 | **Repository** | `RepositorioGeoespacial` | Aísla el acceso a datos y la persistencia. |
+| **Adapter** | `GeocodificadorNominatim` | Adapta la API HTTP de Nominatim al modelo `PuntoRutaGeo` de la interfaz. |
 
 ### 5.7 Principios SOLID
 
 | Principio | Aplicación |
 | --- | --- |
-| **S** — Responsabilidad única | `Coordenada` valida; `TransformadorGeodesico` proyecta; `TramoVial` modela el segmento; `GrafoVialBogota` enruta. |
-| **O** — Abierto/cerrado | Nuevas estrategias implementan la interfaz sin modificar Dijkstra. |
-| **L** — Sustitución de Liskov | Cualquier `EventoHidrico` puede usarse donde se espere la base. |
-| **I** — Segregación de interfaces | `EstrategiaCostoRuta` solo exige `modo` y `calcularCosto`. |
-| **D** — Inversión de dependencias | `GrafoVialBogota` depende de la abstracción `EstrategiaCostoRuta`, no de las clases concretas. |
+| **S** — Responsabilidad única | `Coordenada` valida; `TransformadorGeodesico` proyecta; `TramoVial` modela el segmento; `GrafoVialBogota` enruta en la red local; `EnrutadorVialReal` consulta OSRM. |
+| **O** — Abierto/cerrado | Nuevas estrategias de costo o modos de transporte se agregan sin modificar los enrutadores. |
+| **L** — Sustitución de Liskov | Cualquier `EventoHidrico` o `EstrategiaTransporte` puede usarse donde se espere la base. |
+| **I** — Segregación de interfaces | `EstrategiaCostoRuta` solo exige `modo` y `calcularCosto`; `EstrategiaTransporte` agrupa solo las reglas que el enrutador necesita. |
+| **D** — Inversión de dependencias | `GrafoVialBogota` depende de `EstrategiaCostoRuta` y `EnrutadorVialReal` de `EstrategiaTransporte`, no de las clases concretas. |
 
 ---
 
@@ -755,7 +1014,16 @@ ortométrico aproximado, no un valor de un Modelo Digital de Elevación.
 
 ---
 
-## 7. Enrutamiento con Dijkstra
+## 7. Enrutamiento con Dijkstra y OSRM
+
+El proyecto conserva dos motores complementarios:
+
+- **Dijkstra** sobre la red vial sintética de la aplicación (54 nodos y 76 tramos). Se usa para
+  los indicadores de la red, la malla coloreada por pendiente y eventos, y como
+  referencia académica del patrón Strategy.
+- **OSRM** sobre OpenStreetMap para las rutas reales que ve el ciudadano. Sigue
+  calles, sentidos viales y rotondas reales, y es el motor de la calculadora de
+  rutas de la interfaz.
 
 ### 7.1 Preparación del grafo
 
@@ -797,23 +1065,108 @@ Entrada: origen, destino, modo
 - `modo`: estrategia utilizada.
 - `eventosActivos`: eventos únicos presentes en los tramos de la ruta.
 
-### 7.4 Comparación en la interfaz
+### 7.4 Comparación en la red local
 
-`App.tsx` ejecuta `calcularRutaOptima` dos veces por consulta:
+`GrafoVialBogota` expone `calcularRutaOptima` y permite comparar la ruta más
+corta con la ruta segura de lluvia:
 
 ```ts
 const rutaTradicional = grafo.calcularRutaOptima(origen, destino, 'RUTA_MAS_CORTA');
 const rutaSegura      = grafo.calcularRutaOptima(origen, destino, 'RUTA_SEGURA_LLUVIA');
 ```
 
-Luego calcula:
+La interfaz principal ya no usa este resultado para dibujar la ruta del
+ciudadano; ahora usa OSRM. El grafo se mantiene por su valor didáctico y porque
+alimenta la malla vial del mapa.
 
-- **Distancia:** `ruta.distanciaTotalMetros`.
-- **Desnivel acumulado:** suma de `|cotaFin − cotaInicio|` por tramo.
+### 7.5 Enrutamiento vial real con OSRM
+
+`App.tsx` crea un `EnrutadorVialReal` con el `TransformadorGeodesico` y un
+resolver de cota basado en los tramos locales. Cuando cambian origen, destino,
+modo o eventos activos, ejecuta:
+
+```ts
+const { tradicional, segura } = await enrutador.calcularRutas(
+  origen,
+  destino,
+  estrategia,
+  eventosActivos,
+);
+```
+
+La petición principal usa el perfil de la estrategia:
+
+```text
+GET https://router.project-osrm.org/route/v1/{perfil}/{lon1},{lat1};{lon2},{lat2}
+    ?overview=full&geometries=geojson&alternatives=true
+```
+
+Cada respuesta incluye `routes[]` con `distance`, `duration`, `geometry` y
+`legs[].steps[]`. El enrutador:
+
+1. Convierte cada par `[lon, lat]` de la polilínea GeoJSON en `Coordenada`, con
+   una cota aproximada.
+2. Elige la ruta tradicional como la alternativa de menor distancia.
+3. Traduce los pasos de OSRM al español con `PasoRutaReal`.
+4. Construye una `RutaReal` inmutable para cada camino.
+
+### 7.6 Conflictos hidráulicos y waypoints
+
+Para cada evento activo, el enrutador mide la distancia mínima entre el evento
+y los segmentos de la polilínea. Si esa distancia es menor que
+`evento.calcularRadioAfectacionMetros()`, registra un `ConflictoHidrico` con:
+
+- `evento`: el objeto de dominio.
+- `distanciaMetros`: qué tan cerca pasa la ruta.
+- `bloqueada`: `true` cuando `estrategia.puedeTransitarEvento(evento)` es
+  `false`.
+
+La ruta segura se elige así:
+
+```text
+1. Alternativa con cero conflictos.
+2. Si no existe, alternativa con cero conflictos bloqueantes.
+3. Si todas bloquean, calcular un waypoint con /nearest/v1/ y repetir /route/v1/
+   pasando por [origen, waypoint, destino].
+4. Si el waypoint tampoco resuelve, usar la alternativa menos afectada y añadir
+   una advertencia visible.
+```
+
+Por ejemplo, un peatón no puede cruzar ningún encharcamiento (tirante máximo
+0 cm), mientras que un carro tolera hasta 18 cm. Un sumidero obstruido o un
+desbordamiento bloquean a todos los modos.
+
+### 7.7 Comparación en la interfaz
+
+`App.tsx` calcula las métricas de ambas `RutaReal`:
+
+- **Distancia:** `ruta.distanciaTotalMetros`, la distancia real de OSRM.
+- **Desnivel acumulado:** suma de las diferencias de cota entre vértices
+  consecutivos.
 - **Puntos críticos evitados:** eventos activos de la ruta tradicional que no
   aparecen en la segura.
-- **Tiempo estimado:** velocidad base de 22 km/h más 2 minutos por evento
-  activo.
+- **Tiempo estimado:** `ruta.tiempoMinutos`, con la velocidad y el factor de
+  tránsito del modo, más una demora por evento.
+- **Desvíos:** cantidad de waypoints usados para bordear conflictos.
+
+El mapa dibuja la ruta tradicional en gris punteado y la ruta segura con el
+color del modo y un halo. Ambas se encuadran con `fitBounds` para que el
+usuario vea la geometría completa.
+
+### 7.8 Geocodificación y selección de puntos
+
+La selección de origen y destino tiene tres vías sincronizadas:
+
+1. **Buscador Nominatim** con `viewbox` de Bogotá y autocompletado.
+2. **Catálogo rápido** de 56 lugares reales agrupados en estaciones
+   TransMilenio, universidades, turismo/parques y movilidad/servicios.
+3. **Clic en el mapa**, que abre un menú con geocodificación inversa y las
+   acciones “Establecer como Origen”, “Establecer como Destino” y “Reportar
+   Encharcamiento aquí”.
+
+Las tres vías producen un `PuntoRutaGeo` con `id`, `nombre`, `detalle`,
+`categoria` y `coordenada`. El botón “Invertir Origen y Destino” intercambia
+ambos puntos y dispara un nuevo cálculo.
 
 ---
 
@@ -989,41 +1342,38 @@ estándar:
 
 ## 9. Flujos dinámicos
 
-### 9.1 Cálculo y dibujo de ambas rutas
+### 9.1 Cálculo y dibujo de ambas rutas reales
 
 ```mermaid
 sequenceDiagram
     actor U as Usuario
     participant A as App.tsx
-    participant R as RepositorioGeoespacial
-    participant G as GrafoVialBogota
-    participant E as EstrategiaCostoRuta
-    participant T as TramoVial
+    participant E as EnrutadorVialReal
+    participant O as OSRM
+    participant N as Nominatim
+    participant S as EstrategiaTransporte
     participant M as MapView
 
-    U->>A: selecciona origen, destino y consulta
-    A->>R: obtenerGrafo()
-    R-->>A: GrafoVialBogota
-    A->>G: calcularRutaOptima(origen, destino, "RUTA_MAS_CORTA")
-    G->>G: encontrarNodoCercano(...)
-    G->>E: obtenerEstrategia("RUTA_MAS_CORTA")
-    loop Dijkstra
-        G->>E: calcularCosto(tramo)
-        E->>T: longitudMetros
-        T-->>E: número
-        E-->>G: costo
+    U->>A: busca o hace clic para elegir origen y destino
+    A->>N: buscar(texto) / reversa(lat, lon)
+    N-->>A: dirección y coordenadas
+    U->>A: elige uno de los 5 modos
+    A->>S: obtenerEstrategiaTransporte(modo)
+    A->>E: calcularRutas(origen, destino, estrategia, eventos)
+    E->>O: GET /route/v1/{perfil}/...?alternatives=true
+    O-->>E: rutas con distance, duration y geometry
+    E->>E: convertir vértices a Coordenada con cota
+    E->>S: puedeTransitarEvento(evento)
+    S-->>E: true / false
+    alt todas las alternativas cruzan un bloqueo
+        E->>O: GET /nearest/v1/ para calcular waypoint
+        E->>O: GET /route/v1/...;waypoint;...
+        O-->>E: ruta que bordea la zona
     end
-    G-->>A: ResultadoRuta tradicional
-    A->>G: calcularRutaOptima(origen, destino, "RUTA_SEGURA_LLUVIA")
-    loop Dijkstra seguro
-        G->>E: calcularCosto(tramo)
-        E->>T: pendientePorcentaje / eventosActivos / longitudMetros
-        T-->>E: datos
-        E-->>G: costo con penalizaciones
-    end
-    G-->>A: ResultadoRuta segura
-    A->>M: dibuja ruta gris punteada y ruta azul continua
-    A-->>U: comparador de distancia, desnivel, eventos y tiempo
+    E-->>A: RutaReal tradicional + RutaReal segura
+    A->>M: dibuja gris punteada y color del modo con halo
+    M->>M: fitBounds de toda la geometría
+    A-->>U: distancia, tiempo, desnivel, eventos y waypoints
 ```
 
 ### 9.2 Resolución de un evento
@@ -1048,6 +1398,11 @@ flowchart LR
 | **Cota dentro de `Coordenada`** | Mantener juntos posición y altitud. | El desnivel se calcula sin servicios externos. |
 | **Distancias en EPSG:9377** | Proyección oficial de Colombia con distorsión baja. | Resultados en metros comparables en toda la ciudad. |
 | **Dijkstra con Strategy** | Separar el algoritmo del criterio de costo. | Nuevas políticas de ruta sin modificar el grafo. |
+| **OSRM para la ruta del ciudadano** | Las líneas rectas sobre edificios no son una ruta válida. | La geometría sigue calles y sentidos reales de OpenStreetMap. |
+| **Cinco modos con Strategy** | Carro, moto, bicicleta, transporte público y peatón tienen reglas distintas. | Agregar un modo nuevo no requiere tocar `EnrutadorVialReal`. |
+| **OSRM y Nominatim públicos** | Evitar API keys y costos para una demostración académica. | Dependen de la red y de los límites de uso de los servicios públicos. |
+| **Waypoints con `/nearest/v1/`** | Esquivar una zona bloqueada sin inventar geometrías. | La ruta puede alargarse, pero permanece sobre calles reales. |
+| **Catálogo de 56 lugares** | Ofrecer puntos confiables sin depender del geocodificador. | El usuario puede elegir estaciones, universidades, parques y terminales. |
 | **Grafo no dirigido** | Las vías de la demo son transitables en ambos sentidos. | Cada tramo genera dos aristas. |
 | **Repositorio con Singleton opcional** | Compartir una sola red en la UI sin impedir pruebas. | `new RepositorioGeoespacial()` sigue disponible. |
 | **Persistencia en `localStorage`** | Demo sin backend. | Estado local por navegador; no se sincroniza entre dispositivos. |
@@ -1085,7 +1440,21 @@ polimorfismo se encarga de la penalización.
 
 Dijkstra no cambia.
 
-### 11.3 Cambiar la red de demostración
+### 11.3 Agregar un nuevo modo de transporte
+
+1. Crear `src/domain/rutas/ModoTren.ts` que extienda `EstrategiaTransporte`.
+2. Llamar `super(...)` con perfil OSRM, velocidad, tirante máximo, color y
+   factor de tránsito.
+3. Agregar el nuevo id a `ModoTransporteId`.
+4. Registrarlo en `ESTRATEGIAS_TRANSPORTE` y en
+   `obtenerEstrategiaTransporte`.
+5. Añadir el icono en `iconoModo` de `App.tsx`.
+6. Probar una ruta con y sin eventos activos.
+
+`EnrutadorVialReal` y `RutaReal` no cambian: el polimorfismo de la estrategia
+se encarga del perfil y de la tolerancia al agua.
+
+### 11.4 Cambiar la red de demostración
 
 Editar `crearRedGeoespacialBogota()` en `src/data/bogotaGeoData.ts`. Para que se
 cumpla la restricción académica, todo evento debe asociarse a un tramo con
@@ -1100,10 +1469,14 @@ cumpla la restricción académica, todo evento debe asociarse a un tramo con
 | --- | --- | --- |
 | Tipos estrictos y build | `npm run build` | ✅ Sin errores. |
 | Lint | `npm run lint` | ✅ 0 errores, 0 advertencias. |
-| Herencia y polimorfismo | 3 subclases, 3 métodos abstractos | ✅ |
-| Grafo | 33 nodos, 42 tramos bidireccionales | ✅ |
-| Eventos | 16 eventos en tramos con `|m| < 0.4 %` | ✅ máximo 0.197 % |
+| Herencia y polimorfismo | 3 subclases de evento y 5 modos de transporte | ✅ |
+| Grafo | 54 nodos, 76 tramos bidireccionales | ✅ |
+| Eventos | 35 eventos en tramos con `|m| < 0.4 %` | ✅ |
 | Geodesia | proyecciones EPSG:9377 y EPSG:3116 | ✅ `proj4` |
+| OSRM | rutas `driving`, `cycling` y `foot` con alternativas | ✅ geometría por calles |
+| Nominatim | búsqueda con viewbox y geocodificación inversa | ✅ |
+| Modos | carro, moto, bicicleta, transporte público y peatón | ✅ 5 tarjetas |
+| Catálogo | 56 lugares reales en 4 categorías | ✅ |
 | Persistencia | recarga después de reportar/resolver | ✅ |
 | GeoJSON | exportar → importar → mismos conteos | ✅ |
 | Responsive | 390 px sin scroll horizontal | ✅ |

@@ -1,9 +1,10 @@
 # Sistema de Alerta de Encharcamientos y Rutas Seguras — Bogotá D.C.
 
 Aplicación web para visualizar eventos hídricos de Bogotá y calcular dos rutas
-alternativas entre cualquier par de puntos de la ciudad: la **ruta más corta** y
-la **ruta segura en época de lluvias**. El sistema combina un modelo de dominio
-orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
+reales por calles entre cualquier par de puntos de la ciudad: la **ruta
+tradicional** y la **ruta segura en época de lluvias**. El sistema combina un
+modelo de dominio orientado a objetos, geodesia MAGNA-SIRGAS, enrutamiento con
+OSRM y cinco modos de transporte.
 
 [![GitHub](https://img.shields.io/badge/GitHub-alerta--encharcamientos--bogota-181717?logo=github)](https://github.com/mcarvajalherrera786-lang/alerta-encharcamientos-bogota)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev/)
@@ -43,8 +44,8 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
 
 ### Interfaz para el ciudadano
 
-- Guía rápida colapsable **Cómo usar este sistema** con tres pasos: consultar
-  puntos críticos, calcular la ruta segura en lluvias y reportar un evento
+- Guía rápida colapsable **Cómo usar este sistema** con tres pasos: elegir
+  origen y destino, comparar la ruta real por calles y reportar un evento
   haciendo clic en el mapa.
 - Leyenda cartográfica **Convenciones** siempre visible en el mapa: explica los
   colores de los tramos viales y los iconos de cada evento hídrico.
@@ -52,12 +53,18 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
   Bogotá D.C.** (incluida Sumapaz), que centra el mapa automáticamente en la
   zona elegida. La barra incluye flechas de desplazamiento, centra el botón
   activo y ofrece el selector **Ir a localidad...** para saltar directamente.
-- **Diccionario ciudadano** buscable con 53 términos hídricos, geodésicos, de
-  movilidad y de programación, cada uno con definición y ejemplo en Bogotá. Los
-  términos clave de los popups y formularios incluyen una ayuda contextual `?`.
-- Botón **Calcular ruta** con confirmación visual del resultado, encuadre
-  automático de ambas rutas y avisos amigables cuando el origen y el destino son
-  iguales o no existe un camino posible.
+- **Diccionario ciudadano** buscable con 58 términos hídricos, geodésicos, de
+  movilidad, de enrutamiento y de programación, cada uno con definición y
+  ejemplo en Bogotá. Los términos clave de los popups y formularios incluyen una
+  ayuda contextual `?`.
+- Selección libre de origen y destino con tres vías sincronizadas: buscador con
+  autocompletado de Nominatim, catálogo rápido de 56 lugares reales y clic en el
+  mapa con geocodificación inversa.
+- **Cinco modos de transporte** con polimorfismo: carro, moto, bicicleta,
+  TransMilenio/SITP y a pie. Cada modo define perfil OSRM, velocidad, color y
+  tirante máximo tolerado.
+- Botón **Invertir Origen y Destino**, confirmación visual del resultado y
+  encuadre automático de ambas rutas reales.
 - Acciones **Restaurar datos iniciales de Bogotá** y **Exportar reportes
   .geojson** en un panel de datos abiertos, además del modal académico.
 - Diseño responsivo para escritorio y celular, con botones de tamaño táctil y
@@ -80,28 +87,35 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
   (EPSG:9377)**, cota ortométrica, longitud, pendiente longitudinal, radio de
   afectación, severidad y penalización de enrutamiento. Los tramos muestran los
   datos de sus dos nodos y los eventos su cota y radio.
-- Puntos de interés (POI) de referencia: Aeropuerto El Dorado, Portal Suba,
-  Salitre Plaza, Plaza de Bolívar, El Tintal, Fontibón, Kennedy y Puente
-  Aranda, además de un punto por cada una de las 20 localidades para calcular
-  rutas entre cualquier par de ellas.
+- Catálogo rápido de **56 lugares reales** en cuatro categorías: 16 estaciones
+  de TransMilenio, 8 universidades, 19 sitios de turismo y parques, y 13 puntos
+  de movilidad y servicios.
+- Menú contextual al hacer clic en una calle: **Establecer como Origen**,
+  **Establecer como Destino** y **Reportar Encharcamiento aquí**, con la
+  dirección resuelta por geocodificación inversa de Nominatim.
 
-### Enrutamiento comparado
+### Enrutamiento real comparado
 
-- Selección de origen y destino mediante listas de nodos o puntos de interés.
+- Rutas calculadas con **OSRM** sobre OpenStreetMap, siguiendo calles, sentidos
+  viales y rotondas reales, nunca líneas rectas sobre edificios.
 - Dibujo **simultáneo** de dos rutas:
-  - **Tradicional:** gris punteada, minimiza únicamente la longitud.
-  - **Segura de lluvia:** azul/esmeralda continua, evita tramos planos y
-    eventos activos.
+  - **Tradicional:** gris punteada, la alternativa de menor distancia.
+  - **Segura:** color del modo con halo, evita eventos cuyo tirante supera la
+    tolerancia del transporte.
+- Si todas las alternativas cruzan una inundación o bloqueo, el sistema calcula
+  un **waypoint** con `/nearest/v1/` y vuelve a pedir la ruta bordeando la zona.
 - Tarjeta comparativa con:
-  - distancia total en metros,
+  - distancia real en metros,
   - desnivel acumulado,
   - cantidad de puntos críticos evitados,
-  - tiempo estimado de recorrido.
-- Recálculo automático al reportar, resolver o reactivar un evento.
+  - tiempo estimado según el modo,
+  - indicaciones de giro traducidas al español.
+- Recálculo automático al cambiar origen, destino, modo o eventos hídricos.
 
 ### Reporte ciudadano
 
-- Clic en cualquier punto del mapa para abrir el formulario de reporte.
+- Menú contextual al hacer clic en el mapa con la acción **Reportar
+  Encharcamiento aquí**.
 - La latitud, la longitud y una cota estimada se precargan desde el mapa.
 - Selección del tipo de evento:
   - `EncharcamientoVia` → tirante de agua en centímetros.
@@ -117,8 +131,10 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
 - Modal **Arquitectura POO y geodesia** con:
   - explicación de encapsulamiento, abstracción, herencia, polimorfismo y
     composición;
-  - fórmulas de transformación de datum, distancia plana y pendiente
-    longitudinal;
+  - estrategia de transporte, enrutamiento real con OSRM y manejo de conflictos
+    hidráulicos;
+  - fórmulas de transformación de datum, distancia plana, pendiente
+    longitudinal, tiempo por modo y waypoint;
   - descarga del estado actual como archivo `.geojson`;
   - restauración de la red inicial.
 - Documento [`ARQUITECTURA_POO.md`](./ARQUITECTURA_POO.md) con el diagrama de
@@ -133,6 +149,8 @@ orientado a objetos, geodesia MAGNA-SIRGAS y el algoritmo de Dijkstra.
 | Interfaz | React 19 + TypeScript (`strict`) |
 | Build | Vite 8 + Rolldown |
 | Mapas | Leaflet 1.9 + OpenStreetMap (teselas gratuitas, filtro oscuro) |
+| Enrutamiento | OSRM público (`driving`, `cycling`, `foot`) |
+| Geocodificación | Nominatim (`search` y `reverse`) |
 | Geodesia | `proj4` (EPSG:4326, EPSG:9377, EPSG:3116) |
 | Iconografía | `lucide-react` |
 | Estilos | CSS propio con variables de tema |
@@ -195,28 +213,31 @@ El build ejecuta primero `tsc -b` (chequeo estricto de tipos) y luego
    el selector **Ir a localidad...** o un botón de la lista. El botón activo se
    centra solo y el mapa se mueve a esa zona. Sumapaz también está disponible y
    el mapa se aleja para abarcar la zona rural.
-5. **Calcula una ruta.** Elige origen y destino en el panel lateral. La ruta
-   tradicional y la segura se dibujan al mismo tiempo; pulsa **Calcular ruta**
-   para recibir una confirmación con las distancias y ajustar el encuadre del
-   mapa para ver completas ambas alternativas.
-6. **Compara.** La tarjeta inferior muestra distancia, desnivel acumulado,
-   eventos evitados y tiempo estimado para cada alternativa. Si no hay camino
-   o los puntos son iguales, verás un aviso en español.
-7. **Reporta un evento.** Haz clic en el mapa, elige la subclase y completa sus
-   parámetros. El reporte se asocia al tramo más cercano y se guarda con una
-   notificación de confirmación.
-8. **Gestiona eventos.** Desde la lista puedes marcar un evento como resuelto o
+5. **Elige origen y destino.** Usa el buscador con autocompletado, el catálogo
+   rápido de 56 lugares o haz clic en una calle del mapa y elige **Establecer
+   como Origen** o **Establecer como Destino**. El botón **⇄** invierte ambos
+   puntos.
+6. **Elige el modo de transporte.** Carro, moto, bicicleta, TransMilenio/SITP o
+   a pie. Cada modo cambia el perfil OSRM, la velocidad, el color de la ruta y
+   el tirante máximo que puede cruzar.
+7. **Compara las rutas reales.** La ruta tradicional gris punteada y la ruta
+   segura con el color del modo siguen calles reales. La tarjeta inferior muestra
+   distancia, desnivel, eventos evitados, tiempo y las indicaciones de giro.
+8. **Reporta un evento.** Haz clic en una calle, elige **Reportar
+   Encharcamiento aquí**, selecciona la subclase y completa sus parámetros. El
+   reporte se asocia al tramo más cercano y se guarda con una notificación.
+9. **Gestiona eventos.** Desde la lista puedes marcar un evento como resuelto o
    reactivarlo; las rutas se recalculan automáticamente.
-9. **Exporta o restaura.** En el panel **Reportes y respaldo** (o en el modal de
-   arquitectura) descarga el estado completo como `.geojson` o recupera los
-   datos iniciales de Bogotá si el almacenamiento local se borró o quedó con
-   pruebas.
+10. **Exporta o restaura.** En el panel **Reportes y respaldo** (o en el modal de
+    arquitectura) descarga el estado completo como `.geojson` o recupera los
+    datos iniciales de Bogotá si el almacenamiento local se borró o quedó con
+    pruebas.
 
 ---
 
 ## Diccionario ciudadano
 
-El botón **Diccionario** de la cabecera abre un modal buscable con **53
+El botón **Diccionario** de la cabecera abre un modal buscable con **58
 términos** explicados sin lenguaje técnico. Cada ficha incluye una categoría,
 una definición y un ejemplo práctico en Bogotá. La búsqueda ignora tildes y
 mayúsculas.
@@ -231,10 +252,11 @@ Categorías y ejemplos de términos:
   proyección cartográfica, Transversa de Mercator, distancia euclidiana,
   MAGNA-SIRGAS, EPSG:9377, coordenadas WGS84.
 - **Datos:** cartografía base, GeoJSON, IDECA, persistencia, índice de
-  vulnerabilidad.
-- **Rutas:** ruta segura en lluvias, ruta tradicional, algoritmo de Dijkstra,
-  grafo vial, costo de ruta, factor de pendiente, penalización de ruta, radio
-  de afectación, desnivel acumulado, localidad.
+  vulnerabilidad, geocodificación y geocodificación inversa, polilínea GeoJSON.
+- **Rutas:** ruta segura en lluvias, ruta tradicional, enrutamiento vial real
+  (OSRM), algoritmo de Dijkstra, grafo vial, costo de ruta, factor de pendiente,
+  penalización de ruta, punto de desvío (waypoint), troncal de TransMilenio,
+  radio de afectación, desnivel acumulado, localidad.
 - **Arquitectura:** POO, clase, objeto, instancia, atributo, método, clase
   abstracta, patrón de diseño, herencia, subclase, polimorfismo,
   encapsulamiento, abstracción y composición.
@@ -261,20 +283,32 @@ src/
 │   │   ├── EncharcamientoVia.ts
 │   │   ├── SumideroObstruido.ts
 │   │   └── DesbordamientoCanal.ts
-│   └── red/
-│       ├── NodoVial.ts
-│       ├── TramoVial.ts            # longitud, pendiente y vulnerabilidad
-│       ├── GrafoVialBogota.ts      # grafo no dirigido + Dijkstra
-│       ├── ModoRuta.ts             # unión de strings + const object
-│       └── estrategias/
-│           └── EstrategiaCostoRuta.ts  # patrón Strategy
+│   ├── red/
+│   │   ├── NodoVial.ts
+│   │   ├── TramoVial.ts            # longitud, pendiente y vulnerabilidad
+│   │   ├── GrafoVialBogota.ts      # grafo no dirigido + Dijkstra
+│   │   ├── ModoRuta.ts             # unión de strings + const object
+│   │   └── estrategias/
+│   │       └── EstrategiaCostoRuta.ts  # patrón Strategy
+│   └── rutas/
+│       ├── EstrategiaTransporte.ts # clase abstracta de los 5 modos
+│       ├── ModoCarro.ts
+│       ├── ModoMoto.ts
+│       ├── ModoBicicleta.ts
+│       ├── ModoTransportePublico.ts
+│       ├── ModoPeaton.ts
+│       ├── EnrutadorVialReal.ts    # OSRM, alternativas y waypoints
+│       ├── RutaReal.ts             # resultado inmutable y pasos
+│       └── GeocodificadorNominatim.ts
 ├── data/
 │   ├── bogotaGeoData.ts            # red de la app + RepositorioGeoespacial
-│   ├── glosario.ts                 # 53 términos del diccionario ciudadano
+│   ├── catalogoPuntos.ts           # 56 lugares reales en 4 categorías
+│   ├── glosario.ts                 # 58 términos del diccionario ciudadano
 │   ├── redBogota.ts                # red ligera de ejemplo
 │   └── mockBogota.ts               # re-export de compatibilidad
 ├── components/
-│   └── MapView.tsx                 # capa Leaflet
+│   ├── MapView.tsx                 # capa Leaflet y menú contextual
+│   └── BuscadorUbicacion.tsx       # autocompletado Nominatim
 ├── App.tsx                         # composición de la interfaz
 ├── App.css
 ├── index.css
@@ -316,6 +350,11 @@ decisiones de diseño está en **[`ARQUITECTURA_POO.md`](./ARQUITECTURA_POO.md)*
 | `TramoVial` | Entidad | Segmento con longitud, pendiente, eventos e índice de vulnerabilidad. |
 | `GrafoVialBogota` | Servicio | Grafo no dirigido y resolución de rutas con Dijkstra. |
 | `EstrategiaCostoRuta` | Interfaz | Contrato del patrón Strategy para valorar aristas. |
+| `EstrategiaTransporte` | Clase abstracta | Contrato de los 5 modos: perfil OSRM, velocidad y tirante máximo. |
+| `ModoCarro`, `ModoMoto`, `ModoBicicleta`, `ModoTransportePublico`, `ModoPeaton` | Subclases | Implementan las reglas de cada modo de transporte. |
+| `EnrutadorVialReal` | Servicio | Consulta OSRM, detecta conflictos y calcula waypoints. |
+| `RutaReal` | Entidad inmutable | Polilínea real, pasos traducidos, tiempos y conflictos. |
+| `GeocodificadorNominatim` | Adaptador | Búsqueda de direcciones y geocodificación inversa. |
 | `RepositorioGeoespacial` | Servicio | Singleton opcional con persistencia, observadores e import/export. |
 
 ### Principios POO aplicados
@@ -323,13 +362,14 @@ decisiones de diseño está en **[`ARQUITECTURA_POO.md`](./ARQUITECTURA_POO.md)*
 | Principio | Dónde se evidencia |
 | --- | --- |
 | **Encapsulamiento** | Campos `private`/`protected` y getters de solo lectura en `Coordenada`, `EventoHidrico` y `TramoVial`. |
-| **Abstracción** | `EventoHidrico` y `EstrategiaCostoRuta` exponen contratos sin revelar la implementación. |
-| **Herencia** | Las tres subclases de evento extienden `EventoHidrico`. |
-| **Polimorfismo** | `calcularPenalizacionRuta()` y `calcularRadioAfectacionMetros()` se resuelven en tiempo de ejecución según la subclase. |
-| **Composición** | `TramoVial` compone un `TransformadorGeodesico`; `GrafoVialBogota` compone nodos, tramos y transformador. |
+| **Abstracción** | `EventoHidrico`, `EstrategiaCostoRuta` y `EstrategiaTransporte` exponen contratos sin revelar la implementación. |
+| **Herencia** | Las tres subclases de evento extienden `EventoHidrico`; los cinco modos extienden `EstrategiaTransporte`. |
+| **Polimorfismo** | `calcularPenalizacionRuta()`, `calcularRadioAfectacionMetros()` y `puedeTransitarEvento()` se resuelven en tiempo de ejecución según la subclase. |
+| **Composición** | `TramoVial` compone un `TransformadorGeodesico`; `GrafoVialBogota` compone nodos, tramos y transformador; `RutaReal` compone su estrategia y sus conflictos. |
 
-Patrones adicionales: **Strategy** (costos de ruta), **Singleton opcional**
-(repositorio), **Observer** (`suscribir`) y **Value Object** (`Coordenada`).
+Patrones adicionales: **Strategy** (costos y modos de ruta), **Singleton
+opcional** (repositorio y geocodificador), **Observer** (`suscribir`),
+**Adapter** (Nominatim) y **Value Object** (`Coordenada`).
 
 ---
 
@@ -356,16 +396,32 @@ La penalización solo se aplica cuando el evento está activo. La severidad es
 
 ## Cálculo de rutas
 
-1. Cada `Coordenada` se proyecta a **EPSG:9377** y se calcula la distancia
-   euclidiana plana en metros.
-2. Cada `TramoVial` obtiene automáticamente su longitud, desnivel y pendiente
-   longitudinal al construirse.
-3. `GrafoVialBogota` registra nodos y aristas bidireccionales y ejecuta
-   **Dijkstra** desde el nodo más cercano al origen hasta el más cercano al
-   destino.
-4. El peso de cada arista lo calcula una estrategia intercambiable.
+La aplicación usa **OSRM** para la ruta del ciudadano y conserva **Dijkstra**
+sobre la red sintética como referencia académica y para la malla vial del mapa.
 
-### Costos
+### Ruta real con OSRM
+
+1. El origen y el destino se convierten en coordenadas `Coordenada`.
+2. `EnrutadorVialReal` consulta `GET /route/v1/{perfil}/{lon},{lat};{lon},{lat}`
+   con `overview=full&geometries=geojson&alternatives=true`.
+3. Cada vértice GeoJSON se convierte a `Coordenada` con cota aproximada.
+4. La ruta tradicional es la alternativa de menor distancia.
+5. La ruta segura prefiere alternativas sin conflictos hidráulicos.
+6. Si todas las alternativas cruzan un bloqueo, se calcula un waypoint con
+   `/nearest/v1/` y se vuelve a pedir la ruta.
+7. `RutaReal` traduce los pasos al español y calcula el tiempo del modo.
+
+### Los cinco modos
+
+| Modo | Perfil OSRM | Velocidad | Tirante máximo | Prioridad |
+| --- | --- | --- | --- | --- |
+| Carro | `driving` | 24 km/h | 18 cm | — |
+| Moto | `driving` | 29 km/h | 8 cm | — |
+| Bicicleta | `cycling` | 15 km/h | 3 cm | — |
+| TransMilenio / SITP | `driving` | 21 km/h | 15 cm | Troncales |
+| A pie | `foot` | 5 km/h | 0 cm | — |
+
+### Costos de la red local (Dijkstra)
 
 ```text
 RUTA_MAS_CORTA:
@@ -380,25 +436,29 @@ RUTA_SEGURA_LLUVIA:
             + Σ penalización(evento activo del tramo)
 ```
 
-### Ejemplos verificados
-
-| Trayecto | Ruta más corta | Ruta segura |
-| --- | --- | --- |
-| Aeropuerto → Calle 26 · Cra 100 | 5.154 m · 2 eventos críticos | 5.366 m · 0 eventos |
-| Calle 26 · Cra 100 → Fontibón | 2.060 m · 2 eventos críticos | 2.270 m · 0 eventos |
-
-Cuando no existe un corredor alternativo razonable, ambas estrategias pueden
-coincidir; en ese caso la ruta segura conserva los eventos activos y lo indica
-en el comparador.
-
 ### Tiempo estimado
 
-El comparador usa una velocidad base de **22 km/h** y suma **2 minutos por cada
-evento activo**:
+Cada modo calcula el tiempo con su velocidad, un factor de tránsito y una
+demora por evento activo:
 
 ```text
-tiempoMin = (distanciaMetros / 1000) / 22 · 60 + 2 · eventosActivos
+tiempo = (distancia / (velocidadKmh · 1000 / 60)) · factorTránsito
+       + eventosCruzados · minutosPorEvento
 ```
+
+La distancia es la real de OSRM; el tiempo se ajusta a la realidad del modo y
+no se copia directamente de la duración base del servidor.
+
+### Ejemplos verificados
+
+| Trayecto | Modo | Distancia real | Resultado |
+| --- | --- | --- | --- |
+| Aeropuerto El Dorado → Plaza de Bolívar | Carro | 15.443 m | Ruta por Av. Calle 26 y Centro |
+| Calle 53 → Cerro de Monserrate | Bicicleta | 9.587 m | 1 evento activo; advertencia visible |
+
+Cuando no existe un corredor alternativo razonable, ambas rutas pueden coincidir;
+en ese caso la ruta segura conserva los eventos activos y lo indica en el
+comparador.
 
 ---
 
@@ -554,9 +614,13 @@ const repoPruebas = new RepositorioGeoespacial({
 | Mapa base | ✅ Teselas de OpenStreetMap cargadas sin API key ni mensajes de clave. |
 | Filtro de localidades | ✅ 21 opciones: Todas + las 20 localidades oficiales. |
 | Navegación de localidades | ✅ Flechas desplazan la barra; el botón activo se centra y el selector «Ir a localidad...» salta a cualquiera de las 21 opciones. |
-| Diccionario | ✅ 53 términos; la búsqueda «polimorfismo» filtra a 1 ficha. |
+| Diccionario | ✅ 58 términos; la búsqueda «polimorfismo» filtra a 1 ficha. |
 | Ayudas contextuales | ✅ Iconos `?` con `title` y `aria-label` en nodos, pendiente, cota, tirante y MAGNA-SIRGAS. |
-| Rutas entre localidades | ✅ Sumapaz ↔ Usaquén calcula 53.474 m y dibuja ambas alternativas. |
+| Enrutamiento OSRM | ✅ Carro, moto, bicicleta, transporte público y peatón calculan rutas por calles reales. |
+| Geocodificación | ✅ Nominatim responde a búsqueda con autocompletado y a geocodificación inversa. |
+| Catálogo rápido | ✅ 56 lugares reales agrupados en 4 categorías. |
+| Selección en mapa | ✅ Menú con Origen, Destino y Reportar Encharcamiento aquí. |
+| Rutas con eventos | ✅ La ruta segura evita conflictos o muestra la alternativa menos afectada. |
 | Encuadre de rutas | ✅ Al calcular, `fitBounds` muestra completas la ruta tradicional y la segura. |
 | Consola del navegador | ✅ Sin errores ni advertencias en carga, rutas, reportes y exportación. |
 | Responsive | ✅ Sin desbordamiento horizontal; mapa arriba y panel abajo en móvil. |
@@ -568,8 +632,11 @@ const repoPruebas = new RepositorioGeoespacial({
 ## Limitaciones y hoja de ruta
 
 - No hay backend ni autenticación: los reportes son locales al navegador.
-- La red es una demostración académica sobre corredores principales; no cubre
-  toda la malla vial de Bogotá.
+- Las rutas reales dependen de OSRM y las direcciones de Nominatim, ambos
+  servicios públicos gratuitos; sin conexión se muestra un aviso y no se dibuja
+  la ruta.
+- La malla vial sintética es una demostración académica sobre corredores
+  principales; las rutas reales sí usan la red de OpenStreetMap.
 - El tiempo estimado es una aproximación, no incorpora tráfico en tiempo real.
 - La cota de un reporte nuevo se estima con el nodo más cercano; no proviene de
   un Modelo Digital de Elevación.

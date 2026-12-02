@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowLeftRight,
+  Bike,
   BookOpen,
   Box,
+  Bus,
+  Car,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -14,11 +17,13 @@ import {
   Compass,
   Download,
   Droplets,
+  Footprints,
   GitBranch,
   Info,
   Layers,
   Lock,
   MapPin,
+  Motorbike,
   Navigation,
   Plus,
   Radio,
@@ -32,13 +37,20 @@ import {
   X,
 } from 'lucide-react';
 import { MapView, type VistaMapa } from './components/MapView';
+import { BuscadorUbicacion } from './components/BuscadorUbicacion';
 import {
   LOCALIDADES_BOGOTA,
   LOCALIDAD_TODAS,
   obtenerRepositorioGeoespacial,
   type NuevoReporteCiudadano,
-  type PuntoInteresGeo,
 } from './data/bogotaGeoData';
+import {
+  CATALOGO_POR_CATEGORIA,
+  PUNTO_DESTINO_DEFECTO,
+  PUNTO_ORIGEN_DEFECTO,
+  esPuntoDeCatalogo,
+  type PuntoRutaGeo,
+} from './data/catalogoPuntos';
 import { GLOSARIO_CIUDADANO } from './data/glosario';
 import { Coordenada } from './domain/geodesia/Coordenada';
 import {
@@ -48,7 +60,13 @@ import {
   SumideroObstruido,
 } from './domain/eventos';
 import type { SeveridadEvento } from './domain/eventos';
-import type { ResultadoRuta } from './domain/red/GrafoVialBogota';
+import {
+  ESTRATEGIAS_TRANSPORTE,
+  EnrutadorVialReal,
+  RutaReal,
+  obtenerEstrategiaTransporte,
+} from './domain/rutas';
+import type { ModoTransporteId } from './domain/rutas';
 import type { TramoVial } from './domain/red/TramoVial';
 import './App.css';
 
@@ -57,9 +75,6 @@ type VistaModal = 'reporte' | 'arquitectura' | 'diccionario' | null;
 type DetalleRuta = 'segura' | 'tradicional';
 type FiltroEventos = 'todos' | 'activos' | 'resueltos';
 type LocalidadMapa = string;
-
-const VELOCIDAD_PROMEDIO_KMH = 22;
-const MINUTOS_POR_EVENTO_ACTIVO = 2;
 
 const COMPONENTES_POR_TIPO: Readonly<
   Record<TipoEventoFormulario, { titulo: string; descripcion: string }>
@@ -121,7 +136,7 @@ function AyudaTermino({ texto }: { readonly texto: string }) {
   );
 }
 
-function desnivelAcumulado(ruta: ResultadoRuta | null): number {
+function desnivelAcumulado(ruta: RutaReal | null): number {
   if (!ruta || ruta.nodosRuta.length < 2) {
     return 0;
   }
@@ -141,25 +156,23 @@ interface MetricasRuta {
   readonly distanciaMetros: number;
   readonly desnivelMetros: number;
   readonly eventosActivos: number;
+  readonly eventosBloqueantes: number;
   readonly tiempoMinutos: number;
-  readonly tramos: number;
+  readonly pasos: number;
 }
 
-function calcularMetricas(ruta: ResultadoRuta | null): MetricasRuta | null {
+function calcularMetricas(ruta: RutaReal | null): MetricasRuta | null {
   if (!ruta) {
     return null;
   }
-
-  const minutosBase =
-    ruta.distanciaTotalMetros / ((VELOCIDAD_PROMEDIO_KMH * 1000) / 60);
 
   return {
     distanciaMetros: ruta.distanciaTotalMetros,
     desnivelMetros: desnivelAcumulado(ruta),
     eventosActivos: ruta.eventosActivos.length,
-    tiempoMinutos:
-      minutosBase + ruta.eventosActivos.length * MINUTOS_POR_EVENTO_ACTIVO,
-    tramos: ruta.tramos.length,
+    eventosBloqueantes: ruta.eventosBloqueantes.length,
+    tiempoMinutos: ruta.tiempoMinutos,
+    pasos: ruta.pasos.length,
   };
 }
 
@@ -209,16 +222,6 @@ function formatearHora(fecha: Date): string {
   }).format(fecha);
 }
 
-function claseVulnerabilidad(indice: number): string {
-  if (indice >= 60) {
-    return 'alta';
-  }
-  if (indice >= 30) {
-    return 'media';
-  }
-  return 'baja';
-}
-
 function estimarCota(
   latitud: number,
   longitud: number,
@@ -244,27 +247,92 @@ function estimarCota(
 }
 
 function rutasCoinciden(
-  rutaA: ResultadoRuta | null,
-  rutaB: ResultadoRuta | null,
+  rutaA: RutaReal | null,
+  rutaB: RutaReal | null,
 ): boolean {
   if (!rutaA || !rutaB) {
     return false;
   }
 
-  if (rutaA.tramos.length !== rutaB.tramos.length) {
-    return false;
-  }
+  return rutaA.firmaGeometria === rutaB.firmaGeometria;
+}
 
-  const ids = new Set(rutaA.tramos.map((tramo) => tramo.id));
-  return rutaB.tramos.every((tramo) => ids.has(tramo.id));
+function iconoModo(modo: ModoTransporteId) {
+  if (modo === 'carro') {
+    return <Car aria-hidden="true" />;
+  }
+  if (modo === 'moto') {
+    return <Motorbike aria-hidden="true" />;
+  }
+  if (modo === 'bicicleta') {
+    return <Bike aria-hidden="true" />;
+  }
+  if (modo === 'transporte-publico') {
+    return <Bus aria-hidden="true" />;
+  }
+  return <Footprints aria-hidden="true" />;
+}
+
+function SelectorPuntoCatalogo({
+  puntoActual,
+  onSeleccion,
+  icono,
+}: {
+  readonly puntoActual: PuntoRutaGeo;
+  readonly onSeleccion: (punto: PuntoRutaGeo) => void;
+  readonly icono: ReactNode;
+}) {
+  const puntoEnCatalogo = esPuntoDeCatalogo(puntoActual);
+
+  return (
+    <span className="select-wrap">
+      {icono}
+      <select
+        value={puntoActual.id}
+        aria-label={`Catálogo rápido: ${puntoActual.nombre}`}
+        onChange={(event) => {
+          const seleccionado = CATALOGO_POR_CATEGORIA.flatMap(
+            (grupo) => grupo.puntos,
+          ).find((punto) => punto.id === event.target.value);
+          if (seleccionado) {
+            onSeleccion(seleccionado);
+          }
+        }}
+      >
+        {!puntoEnCatalogo && (
+          <option value={puntoActual.id}>
+            {puntoActual.nombre} — {puntoActual.detalle}
+          </option>
+        )}
+        {CATALOGO_POR_CATEGORIA.map((grupo) => (
+          <optgroup key={grupo.categoria} label={grupo.categoria}>
+            {grupo.puntos.map((punto) => (
+              <option key={punto.id} value={punto.id}>
+                {punto.nombre} — {punto.detalle}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </span>
+  );
 }
 
 export function App() {
   const [repositorio] = useState(() => obtenerRepositorioGeoespacial());
   const [versionRed, setVersionRed] = useState(0);
 
-  const [origenId, setOrigenId] = useState('aeropuerto');
-  const [destinoId, setDestinoId] = useState('calle26-100');
+  const [puntoOrigen, setPuntoOrigen] =
+    useState<PuntoRutaGeo>(PUNTO_ORIGEN_DEFECTO);
+  const [puntoDestino, setPuntoDestino] =
+    useState<PuntoRutaGeo>(PUNTO_DESTINO_DEFECTO);
+  const [modoTransporte, setModoTransporte] =
+    useState<ModoTransporteId>('carro');
+  const [rutaTradicional, setRutaTradicional] = useState<RutaReal | null>(null);
+  const [rutaSegura, setRutaSegura] = useState<RutaReal | null>(null);
+  const [cargandoRuta, setCargandoRuta] = useState(false);
+  const [errorRuta, setErrorRuta] = useState<string | null>(null);
+  const [solicitudCalculo, setSolicitudCalculo] = useState(0);
   const [detalleRuta, setDetalleRuta] = useState<DetalleRuta>('segura');
   const [filtroEventos, setFiltroEventos] = useState<FiltroEventos>('activos');
   const [localidadMapa, setLocalidadMapa] =
@@ -329,7 +397,7 @@ export function App() {
     () => ({ ...repositorio.obtenerRed(), version: versionRed }),
     [repositorio, versionRed],
   );
-  const { grafo, tramos, eventos, puntos } = red;
+  const { grafo, tramos, eventos } = red;
 
   const glosarioFiltrado = useMemo(() => {
     const consulta = normalizarTexto(busquedaDiccionario.trim());
@@ -345,41 +413,18 @@ export function App() {
     );
   }, [busquedaDiccionario]);
 
-  // Si una red importada no trae puntos de interés, se usan sus nodos.
-  const puntosSeleccion = useMemo<PuntoInteresGeo[]>(() => {
-    if (puntos.length > 0) {
-      return puntos;
-    }
-
-    return grafo.obtenerNodos().map((nodo, indice) => ({
-      id: nodo.id,
-      nombre: `Nodo ${indice + 1}`,
-      detalle: `${nodo.latitud.toFixed(4)}, ${nodo.longitud.toFixed(4)}`,
-      coordenada: nodo.coordenada,
-    }));
-  }, [puntos, grafo]);
-
-  const puntoOrigen =
-    puntosSeleccion.find((punto) => punto.id === origenId) ?? puntosSeleccion[0];
-  const puntoDestino =
-    puntosSeleccion.find((punto) => punto.id === destinoId) ??
-    puntosSeleccion.find((punto) => punto.id !== puntoOrigen?.id) ??
-    puntosSeleccion[0];
-
-  const origen = puntoOrigen?.coordenada ?? UBICACION_POR_DEFECTO;
-  const destino = puntoDestino?.coordenada ?? UBICACION_POR_DEFECTO;
-
-  const { rutaSegura, rutaCorta } = useMemo(
-    () => ({
-      version: versionRed,
-      rutaSegura: grafo.calcularRutaOptima(
-        origen,
-        destino,
-        'RUTA_SEGURA_LLUVIA',
+  const origen = puntoOrigen.coordenada;
+  const destino = puntoDestino.coordenada;
+  const estrategia = useMemo(
+    () => obtenerEstrategiaTransporte(modoTransporte),
+    [modoTransporte],
+  );
+  const enrutador = useMemo(
+    () =>
+      new EnrutadorVialReal(undefined, (latitud, longitud) =>
+        estimarCota(latitud, longitud, tramos),
       ),
-      rutaCorta: grafo.calcularRutaOptima(origen, destino, 'RUTA_MAS_CORTA'),
-    }),
-    [grafo, origen, destino, versionRed],
+    [tramos],
   );
 
   const eventosActivos = useMemo(
@@ -400,35 +445,98 @@ export function App() {
     return eventos;
   }, [eventos, eventosActivos, eventosResueltos, filtroEventos]);
 
-  const mismoPunto = Boolean(
-    puntoOrigen &&
-      puntoDestino &&
-      (puntoOrigen.id === puntoDestino.id ||
-        (origen.latitud === destino.latitud &&
-          origen.longitud === destino.longitud)),
-  );
+  const mismoPunto =
+    puntoOrigen.id === puntoDestino.id ||
+    (Math.abs(origen.latitud - destino.latitud) < 0.000001 &&
+      Math.abs(origen.longitud - destino.longitud) < 0.000001);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    const temporizador = window.setTimeout(
+      () => {
+        if (cancelado) {
+          return;
+        }
+
+        if (mismoPunto) {
+          setRutaTradicional(null);
+          setRutaSegura(null);
+          setErrorRuta(null);
+          setCargandoRuta(false);
+          return;
+        }
+
+        setCargandoRuta(true);
+        setErrorRuta(null);
+        setRutaTradicional(null);
+        setRutaSegura(null);
+
+        enrutador
+          .calcularRutas(origen, destino, estrategia, eventosActivos)
+          .then((resultado) => {
+            if (cancelado) {
+              return;
+            }
+            setRutaTradicional(resultado.tradicional);
+            setRutaSegura(resultado.segura);
+            setSolicitudEncuadreRuta((solicitud) => solicitud + 1);
+          })
+          .catch((fallo: unknown) => {
+            if (cancelado) {
+              return;
+            }
+            setErrorRuta(
+              fallo instanceof Error
+                ? fallo.message
+                : 'No fue posible calcular la ruta con OSRM.',
+            );
+          })
+          .finally(() => {
+            if (!cancelado) {
+              setCargandoRuta(false);
+            }
+          });
+      },
+      mismoPunto ? 0 : 280,
+    );
+
+    return () => {
+      cancelado = true;
+      window.clearTimeout(temporizador);
+    };
+  }, [
+    origen,
+    destino,
+    estrategia,
+    eventosActivos,
+    enrutador,
+    mismoPunto,
+    solicitudCalculo,
+    versionRed,
+  ]);
 
   const metricas = useMemo(() => {
-    if (mismoPunto) {
+    if (mismoPunto || !rutaTradicional || !rutaSegura) {
       return null;
     }
 
     const segura = calcularMetricas(rutaSegura);
-    const tradicional = calcularMetricas(rutaCorta);
+    const tradicional = calcularMetricas(rutaTradicional);
 
-    if (!segura || !tradicional || !rutaSegura || !rutaCorta) {
+    if (!segura || !tradicional) {
       return null;
     }
 
     const eventosSegura = new Set(
       rutaSegura.eventosActivos.map((evento) => evento.id),
     );
-    const criticosEvitados = rutaCorta.eventosActivos.filter(
+    const criticosEvitados = rutaTradicional.eventosActivos.filter(
       (evento) => !eventosSegura.has(evento.id),
     ).length;
     const diferenciaDistancia =
-      rutaSegura.distanciaTotalMetros - rutaCorta.distanciaTotalMetros;
-    const coinciden = rutasCoinciden(rutaSegura, rutaCorta);
+      rutaSegura.distanciaTotalMetros - rutaTradicional.distanciaTotalMetros;
+    const coinciden = rutasCoinciden(rutaSegura, rutaTradicional);
 
     return {
       segura,
@@ -437,9 +545,9 @@ export function App() {
       diferenciaDistancia,
       coinciden,
     };
-  }, [rutaSegura, rutaCorta, mismoPunto]);
+  }, [rutaSegura, rutaTradicional, mismoPunto]);
 
-  const rutaDetalle = detalleRuta === 'segura' ? rutaSegura : rutaCorta;
+  const rutaDetalle = detalleRuta === 'segura' ? rutaSegura : rutaTradicional;
 
   const puntoReporte = useMemo(() => {
     if (vistaModal !== 'reporte') {
@@ -466,8 +574,19 @@ export function App() {
   }, [vistaModal, latitud, longitud, cota]);
 
   const intercambiarPuntos = () => {
-    setOrigenId(puntoDestino?.id ?? '');
-    setDestinoId(puntoOrigen?.id ?? '');
+    setPuntoOrigen(puntoDestino);
+    setPuntoDestino(puntoOrigen);
+    setToast('Origen y destino intercambiados. La ruta se recalculará con OSRM.');
+  };
+
+  const seleccionarOrigen = (punto: PuntoRutaGeo) => {
+    setPuntoOrigen(punto);
+    setToast(`Origen establecido: ${punto.nombre}.`);
+  };
+
+  const seleccionarDestino = (punto: PuntoRutaGeo) => {
+    setPuntoDestino(punto);
+    setToast(`Destino establecido: ${punto.nombre}.`);
   };
 
   const desplazarLocalidades = (direccion: -1 | 1) => {
@@ -503,16 +622,26 @@ export function App() {
       return;
     }
 
+    if (cargandoRuta) {
+      setToast('Estamos calculando la ruta real por calles con OSRM. Espera un momento.');
+      return;
+    }
+
+    if (errorRuta) {
+      setSolicitudCalculo((solicitud) => solicitud + 1);
+      setToast('Reintentando el cálculo de rutas por calles...');
+      return;
+    }
+
     if (!metricas) {
-      setToast(
-        'No encontramos una ruta posible entre esos puntos. Prueba con otro origen y destino.',
-      );
+      setSolicitudCalculo((solicitud) => solicitud + 1);
+      setToast('No hay ruta disponible todavía. Volviendo a calcular con OSRM...');
       return;
     }
 
     setSolicitudEncuadreRuta((solicitud) => solicitud + 1);
     setToast(
-      `Rutas calculadas: ${formatearDistancia(metricas.tradicional.distanciaMetros)} por la tradicional y ${formatearDistancia(metricas.segura.distanciaMetros)} por la segura.`,
+      `Ruta real calculada en modo ${estrategia.etiqueta}: ${formatearDistancia(metricas.tradicional.distanciaMetros)} tradicional y ${formatearDistancia(metricas.segura.distanciaMetros)} segura.`,
     );
   };
 
@@ -539,7 +668,10 @@ export function App() {
     setVistaModal('diccionario');
   };
 
-  const manejarClicMapa = (latitudMapa: number, longitudMapa: number) => {
+  const reportarDesdeMapa = (
+    latitudMapa: number,
+    longitudMapa: number,
+  ) => {
     setLatitud(latitudMapa.toFixed(5));
     setLongitud(longitudMapa.toFixed(5));
     setCota(estimarCota(latitudMapa, longitudMapa, tramos).toString());
@@ -654,9 +786,11 @@ export function App() {
     }
 
     repositorio.reiniciar();
-    setOrigenId('aeropuerto');
-    setDestinoId('calle26-100');
+    setPuntoOrigen(PUNTO_ORIGEN_DEFECTO);
+    setPuntoDestino(PUNTO_DESTINO_DEFECTO);
+    setModoTransporte('carro');
     setFiltroEventos('activos');
+    setErrorRuta(null);
     setLocalidadMapa(LOCALIDAD_TODAS.id);
     setVistaMapa({
       id: `${LOCALIDAD_TODAS.id}-${Date.now()}`,
@@ -681,7 +815,7 @@ export function App() {
               <h1>Alerta de Encharcamientos y Rutas Seguras</h1>
               <span className="city-badge">Bogotá D.C.</span>
             </div>
-            <p>Geodesia MAGNA-SIRGAS · Dijkstra · Reportes ciudadanos</p>
+            <p>Geodesia MAGNA-SIRGAS · OSRM · 5 modos de transporte</p>
           </div>
         </div>
 
@@ -748,17 +882,24 @@ export function App() {
                 </span>
               </li>
               <li>
-                <b>Calcula tu ruta segura en lluvias</b>
+                <b>Elige origen y destino</b>
                 <span>
-                  Elige origen y destino y compara la ruta tradicional con la
-                  segura.
+                  Búscalos por dirección, selecciónalos del catálogo de 56
+                  lugares o haz clic en cualquier calle del mapa.
+                </span>
+              </li>
+              <li>
+                <b>Compara la ruta real</b>
+                <span>
+                  Elige uno de los 5 modos de transporte. La ruta tradicional y
+                  la segura siguen calles reales calculadas con OSRM.
                 </span>
               </li>
               <li>
                 <b>Reporta un encharcamiento</b>
                 <span>
-                  Haz clic en el mapa, selecciona el tipo de evento y completa
-                  los datos.
+                  Haz clic en una calle, elige “Reportar Encharcamiento aquí” y
+                  completa los datos.
                 </span>
               </li>
             </ol>
@@ -768,93 +909,122 @@ export function App() {
             <div className="panel__heading">
               <div>
                 <span className="eyebrow">Calculador de rutas</span>
-                <h2>Ruta tradicional y ruta segura</h2>
+                <h2>Ruta real por calles de Bogotá</h2>
               </div>
               <span className="engine-badge">
                 <Route aria-hidden="true" />
-                Dijkstra
+                OSRM
               </span>
             </div>
 
             <div className="route-fields">
-              <label className="field">
+              <div className="field">
                 <span className="field__label">
                   <span className="field__dot field__dot--origen">A</span>
-                  Nodo{' '}
-                  <AyudaTermino texto="Un nodo es un punto o intersección clave de una vía donde se unen dos o más calles." />
-                  {' '}de origen
+                  Origen
+                  <AyudaTermino texto="Escribe una dirección, elige del catálogo o haz clic en cualquier calle del mapa." />
                 </span>
-                <span className="select-wrap">
-                  <MapPin aria-hidden="true" />
-                  <select
-                    value={puntoOrigen?.id ?? ''}
-                    onChange={(event) => setOrigenId(event.target.value)}
-                  >
-                    {puntosSeleccion.map((punto) => (
-                      <option key={punto.id} value={punto.id}>
-                        {punto.nombre} — {punto.detalle}
-                      </option>
-                    ))}
-                  </select>
-                </span>
-              </label>
+                <BuscadorUbicacion
+                  etiqueta="Buscar origen en Bogotá"
+                  placeholder="Buscar dirección, barrio o lugar..."
+                  onSeleccion={seleccionarOrigen}
+                />
+                <SelectorPuntoCatalogo
+                  puntoActual={puntoOrigen}
+                  onSeleccion={seleccionarOrigen}
+                  icono={<MapPin aria-hidden="true" />}
+                />
+              </div>
 
               <button
                 type="button"
                 className="swap-button"
                 onClick={intercambiarPuntos}
-                aria-label="Intercambiar origen y destino"
-                title="Intercambiar origen y destino"
+                aria-label="Invertir Origen y Destino"
+                title="Invertir Origen y Destino"
               >
                 <ArrowLeftRight aria-hidden="true" />
               </button>
 
-              <label className="field">
+              <div className="field">
                 <span className="field__label">
                   <span className="field__dot field__dot--destino">B</span>
-                  Nodo{' '}
-                  <AyudaTermino texto="Un nodo es un punto o intersección clave de una vía donde se unen dos o más calles." />
-                  {' '}de destino
+                  Destino
+                  <AyudaTermino texto="Puedes invertir origen y destino, buscar otra dirección o seleccionar un sitio del catálogo." />
                 </span>
-                <span className="select-wrap">
-                  <Navigation aria-hidden="true" />
-                  <select
-                    value={puntoDestino?.id ?? ''}
-                    onChange={(event) => setDestinoId(event.target.value)}
+                <BuscadorUbicacion
+                  etiqueta="Buscar destino en Bogotá"
+                  placeholder="Buscar dirección, barrio o lugar..."
+                  onSeleccion={seleccionarDestino}
+                />
+                <SelectorPuntoCatalogo
+                  puntoActual={puntoDestino}
+                  onSeleccion={seleccionarDestino}
+                  icono={<Navigation aria-hidden="true" />}
+                />
+              </div>
+            </div>
+
+            <div className="transport-modes" role="radiogroup" aria-label="Modo de transporte">
+              {ESTRATEGIAS_TRANSPORTE.map((modo) => {
+                const activo = modoTransporte === modo.id;
+                return (
+                  <button
+                    key={modo.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={activo}
+                    className={`mode-card ${activo ? 'is-active' : ''}`}
+                    style={activo ? { borderColor: modo.color } : undefined}
+                    onClick={() => setModoTransporte(modo.id)}
+                    title={modo.descripcion}
                   >
-                    {puntosSeleccion.map((punto) => (
-                      <option key={punto.id} value={punto.id}>
-                        {punto.nombre} — {punto.detalle}
-                      </option>
-                    ))}
-                  </select>
-                </span>
-              </label>
+                    <span className="mode-card__icon" style={activo ? { color: modo.color } : undefined}>
+                      {iconoModo(modo.id)}
+                    </span>
+                    <span className="mode-card__copy">
+                      <strong>{modo.etiqueta}</strong>
+                      <small>{modo.velocidadPromedioKmh} km/h · máx. {modo.tiranteMaximoCm} cm</small>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="route-key" aria-label="Convenciones de ruta">
               <span>
                 <i className="line-swatch line-swatch--tradicional" />
-                Más corta
+                Ruta tradicional
               </span>
               <span>
-                <i className="line-swatch line-swatch--segura" />
-                Segura en lluvias
+                <i
+                  className="line-swatch line-swatch--segura"
+                  style={{ borderTopColor: estrategia.color, boxShadow: `0 0 8px ${estrategia.color}55` }}
+                />
+                Ruta segura ({estrategia.etiqueta})
               </span>
             </div>
 
             <p className="auto-note">
               <Radio aria-hidden="true" />
-              Ambas rutas se dibujan a la vez y se recalculan con cada reporte.
+              Las rutas siguen calles reales de OpenStreetMap vía OSRM y se recalculan con cada cambio.
             </p>
+
+            {errorRuta && (
+              <div className="form-error route-error" role="alert">
+                <AlertTriangle aria-hidden="true" />
+                <span>{errorRuta}</span>
+              </div>
+            )}
 
             <button
               type="button"
               className="btn btn--primary route-calc"
               onClick={confirmarRutas}
+              disabled={cargandoRuta}
             >
-              <Route aria-hidden="true" />
-              Calcular ruta
+              {cargandoRuta ? <Activity aria-hidden="true" /> : <Route aria-hidden="true" />}
+              {cargandoRuta ? 'Calculando ruta real...' : 'Calcular ruta real'}
             </button>
           </section>
 
@@ -876,6 +1046,20 @@ export function App() {
                   El origen y el destino son el mismo punto. Elige dos lugares
                   distintos para calcular una ruta.
                 </p>
+              </div>
+            ) : cargandoRuta ? (
+              <div className="empty-state empty-state--info">
+                <Activity aria-hidden="true" />
+                <p>
+                  Calculando la ruta real por calles de OpenStreetMap con OSRM
+                  para <b>{estrategia.etiqueta}</b>. Esto puede tardar unos
+                  segundos.
+                </p>
+              </div>
+            ) : errorRuta && !metricas ? (
+              <div className="empty-state empty-state--error" role="alert">
+                <AlertTriangle aria-hidden="true" />
+                <p>{errorRuta}</p>
               </div>
             ) : metricas ? (
               <>
@@ -969,8 +1153,10 @@ export function App() {
                 </div>
 
                 <p className="compare-footnote">
-                  Tiempo estimado a {VELOCIDAD_PROMEDIO_KMH} km/h +{' '}
-                  {MINUTOS_POR_EVENTO_ACTIVO} min por evento activo.
+                  Tiempo estimado para <b>{estrategia.etiqueta}</b> a{' '}
+                  {estrategia.velocidadPromedioKmh} km/h, perfil OSRM{' '}
+                  <b>{estrategia.perfilOSRM}</b>. La ruta segura evita eventos
+                  cuyo tirante supera {estrategia.tiranteMaximoCm} cm.
                 </p>
 
                 <div className="detail-tabs" role="tablist" aria-label="Detalle de ruta">
@@ -981,8 +1167,8 @@ export function App() {
                     className={detalleRuta === 'segura' ? 'is-active' : ''}
                     onClick={() => setDetalleRuta('segura')}
                   >
-                    Segura en lluvias
-                    <small>{rutaSegura?.tramos.length ?? 0}</small>
+                    Ruta segura
+                    <small>{rutaSegura?.pasos.length ?? 0}</small>
                   </button>
                   <button
                     type="button"
@@ -992,50 +1178,46 @@ export function App() {
                     onClick={() => setDetalleRuta('tradicional')}
                   >
                     Tradicional
-                    <small>{rutaCorta?.tramos.length ?? 0}</small>
+                    <small>{rutaTradicional?.pasos.length ?? 0}</small>
                   </button>
                 </div>
 
+                {rutaDetalle && rutaDetalle.advertencias.length > 0 && (
+                  <div className="route-warning" role="status">
+                    <AlertTriangle aria-hidden="true" />
+                    <span>{rutaDetalle.advertencias.join(' ')}</span>
+                  </div>
+                )}
+
                 <div className="route-steps">
-                  {rutaDetalle && rutaDetalle.tramos.length > 0 ? (
-                    rutaDetalle.tramos.map((tramo, indice) => {
-                      const vulnerabilidad = tramo.calcularIndiceVulnerabilidad();
-                      const eventosTramo = tramo.eventosActivos.length;
-                      return (
-                        <div className="route-step" key={tramo.id}>
-                          <span className="route-step__index">{indice + 1}</span>
-                          <div className="route-step__copy">
-                            <strong>{tramo.nombreVia}</strong>
-                            <small>
-                              {tramo.tipoVia} · {formatearDistancia(tramo.longitudMetros)} ·{' '}
-                              {tramo.pendientePorcentaje.toFixed(2)} %
-                            </small>
-                            {eventosTramo > 0 && (
-                              <span className="route-step__alert">
-                                <AlertTriangle aria-hidden="true" />
-                                {eventosTramo} evento
-                                {eventosTramo === 1 ? '' : 's'} activo
-                                {eventosTramo === 1 ? '' : 's'}
-                              </span>
-                            )}
-                          </div>
-                          <span
-                            className={`vuln-badge vuln-badge--${claseVulnerabilidad(vulnerabilidad)}`}
-                            title="Índice de vulnerabilidad hídrica"
-                          >
-                            {vulnerabilidad}
-                          </span>
+                  {rutaDetalle && rutaDetalle.pasos.length > 0 ? (
+                    rutaDetalle.pasos.slice(0, 30).map((paso, indice) => (
+                      <div className="route-step" key={`${indice}-${paso.nombre}`}>
+                        <span className="route-step__index">{indice + 1}</span>
+                        <div className="route-step__copy">
+                          <strong>{paso.instruccion}</strong>
+                          <small>
+                            {formatearDistancia(paso.distanciaMetros)} ·{' '}
+                            {formatearTiempo(paso.duracionMinutos)}
+                          </small>
                         </div>
-                      );
-                    })
+                      </div>
+                    ))
                   ) : (
                     <div className="empty-state">
                       <Info aria-hidden="true" />
                       <p>
-                        No hay tramos para mostrar en esta ruta. Prueba con otro
-                        origen y destino.
+                        OSRM no devolvió indicaciones detalladas para esta ruta.
+                        El mapa sí muestra la geometría real por calles.
                       </p>
                     </div>
+                  )}
+                  {rutaDetalle && rutaDetalle.pasos.length > 30 && (
+                    <p className="compare-footnote">
+                      Se muestran las primeras 30 indicaciones de{' '}
+                      {rutaDetalle.pasos.length}. El mapa conserva la geometría
+                      completa.
+                    </p>
                   )}
                 </div>
               </>
@@ -1181,14 +1363,21 @@ export function App() {
           <MapView
             tramos={tramos}
             eventos={eventos}
-            rutaTradicional={rutaCorta}
+            rutaTradicional={rutaTradicional}
             rutaSegura={rutaSegura}
             origen={origen}
             destino={destino}
+            origenEtiqueta={puntoOrigen.nombre}
+            destinoEtiqueta={puntoDestino.nombre}
             puntoReporte={puntoReporte}
             vistaMapa={vistaMapa}
             solicitudEncuadreRuta={solicitudEncuadreRuta}
-            onMapClick={manejarClicMapa}
+            cotaResolver={(latitudMapa, longitudMapa) =>
+              estimarCota(latitudMapa, longitudMapa, tramos)
+            }
+            onEstablecerOrigen={seleccionarOrigen}
+            onEstablecerDestino={seleccionarDestino}
+            onReportarEnMapa={reportarDesdeMapa}
           />
 
           <div
@@ -1705,8 +1894,9 @@ export function App() {
                   <p>
                     Cada reporte se modela como un objeto de dominio, se
                     proyecta a un sistema plano en metros y se incorpora al
-                    costo de Dijkstra mediante polimorfismo. La red completa se
-                    puede exportar como GeoJSON estándar.
+                    costo de Dijkstra. Para la ruta del ciudadano, el sistema
+                    consulta OSRM y dibuja la geometría real de las calles de
+                    Bogotá con el modo de transporte elegido.
                   </p>
                 </div>
                 <div className="arch-stats">
@@ -1721,6 +1911,10 @@ export function App() {
                   <div className="arch-stat">
                     <strong>{eventosActivos.length}</strong>
                     <span>activos</span>
+                  </div>
+                  <div className="arch-stat">
+                    <strong>{ESTRATEGIAS_TRANSPORTE.length}</strong>
+                    <span>modos</span>
                   </div>
                 </div>
               </section>
@@ -1778,10 +1972,11 @@ export function App() {
                     <h4>Polimorfismo</h4>
                     <p>
                       Dijkstra suma la penalización de cada evento sin usar
-                      condicionales por tipo. Cada subclase decide su propio
-                      radio y costo según tirante, obstrucción o cuerpo de agua.
+                      condicionales por tipo. En las rutas reales, cada modo de
+                      transporte responde con su propio perfil OSRM, velocidad y
+                      tirante máximo tolerado.
                     </p>
-                    <code>evento.calcularPenalizacionRuta()</code>
+                    <code>estrategia.puedeTransitarEvento(evento)</code>
                   </article>
 
                   <article className="arch-card arch-card--wide">
@@ -1798,6 +1993,57 @@ export function App() {
                       Estrategia separa el costo de cada modo de ruta.
                     </p>
                     <code>new GrafoVialBogota(tramos, transformador)</code>
+                  </article>
+                </div>
+              </section>
+
+              <section>
+                <h3 className="arch-section-title">
+                  <Route aria-hidden="true" />
+                  Enrutamiento real y polimorfismo de transporte
+                </h3>
+                <div className="arch-grid">
+                  <article className="arch-card">
+                    <span className="arch-card__icon">
+                      <Shuffle aria-hidden="true" />
+                    </span>
+                    <h4>EstrategiaTransporte</h4>
+                    <p>
+                      Clase abstracta con cinco subclases concretas: carro,
+                      moto, bicicleta, transporte público y peatón. Cada una
+                      define perfil OSRM, velocidad, tolerancia al agua, color y
+                      preferencia por troncales.
+                    </p>
+                    <code>class ModoBicicleta extends EstrategiaTransporte</code>
+                  </article>
+
+                  <article className="arch-card">
+                    <span className="arch-card__icon">
+                      <Route aria-hidden="true" />
+                    </span>
+                    <h4>EnrutadorVialReal</h4>
+                    <p>
+                      Consulta el servidor público de OSRM con alternativas,
+                      convierte cada vértice GeoJSON a Coordenada, detecta
+                      conflictos con eventos activos y calcula waypoints para
+                      bordear zonas bloqueadas.
+                    </p>
+                    <code>GET /route/v1/&lt;perfil&gt;/...?alternatives=true</code>
+                  </article>
+
+                  <article className="arch-card arch-card--wide">
+                    <span className="arch-card__icon">
+                      <Waves aria-hidden="true" />
+                    </span>
+                    <h4>RutaReal y conflictos hidráulicos</h4>
+                    <p>
+                      <b>RutaReal</b> conserva la polilínea, los pasos
+                      traducidos, la distancia real, el tiempo del modo y los
+                      conflictos detectados. Un peatón no cruza ningún tirante;
+                      un carro tolera hasta 18 cm; un sumidero o desbordamiento
+                      bloquea a todos los modos.
+                    </p>
+                    <code>evento.calcularRadioAfectacionMetros()</code>
                   </article>
                 </div>
               </section>
@@ -1852,6 +2098,29 @@ export function App() {
                       La ruta tradicional minimiza únicamente la longitud. La
                       ruta segura evita tramos planos y eventos activos; luego
                       Dijkstra reconstruye la secuencia de tramos de menor costo.
+                    </p>
+                  </article>
+
+                  <article className="formula-card">
+                    <span>Tiempo estimado según el modo</span>
+                    <code>
+                      tiempo = distancia / velocidad × factorTránsito + eventos
+                      × demora
+                    </code>
+                    <p>
+                      Carro, moto, bicicleta, transporte público y peatón usan
+                      velocidades distintas. La distancia es la real de OSRM y
+                      los eventos activos añaden una demora propia del modo.
+                    </p>
+                  </article>
+
+                  <article className="formula-card">
+                    <span>Punto de desvío con OSRM</span>
+                    <code>GET /nearest/v1/&lt;perfil&gt;/&lt;lon&gt;,&lt;lat&gt;</code>
+                    <p>
+                      Si todas las alternativas cruzan una inundación o un
+                      bloqueo, el sistema busca la calle más cercana y vuelve a
+                      pedir la ruta pasando por ese waypoint.
                     </p>
                   </article>
                 </div>

@@ -491,4 +491,49 @@ export const GLOSARIO_CIUDADANO: readonly TerminoGlosario[] = [
     ejemplo:
       'Un tramo plano de la Calle 13 puede recibir un factor de pendiente de 1,8, por eso la ruta segura lo evita si hay una alternativa.',
   },
+  {
+    id: 'enrutamiento-osrm',
+    termino: 'Enrutamiento vial real (OSRM)',
+    categoria: 'Rutas',
+    definicion:
+      'Cálculo de una ruta que sigue las calles y sentidos viales reales de OpenStreetMap, en lugar de unir dos puntos con una línea recta.',
+    ejemplo:
+      'La ruta entre el Aeropuerto El Dorado y la Plaza de Bolívar rodea manzanas y usa la Avenida Calle 26 y la Carrera 7 gracias a OSRM.',
+  },
+  {
+    id: 'geocodificacion-inversa',
+    termino: 'Geocodificación y geocodificación inversa',
+    categoria: 'Datos',
+    definicion:
+      'La geocodificación convierte una dirección en coordenadas; la inversa hace lo contrario y traduce una latitud y longitud en una dirección legible.',
+    ejemplo:
+      'El buscador de origen y destino usa Nominatim para encontrar “Monserrate”, y un clic en el mapa usa la geocodificación inversa para mostrar la dirección de ese punto.',
+  },
+  {
+    id: 'waypoint-desvio',
+    termino: 'Punto de desvío (Waypoint)',
+    categoria: 'Rutas',
+    definicion:
+      'Punto intermedio que se obliga a pasar para que la ruta bordee una zona inundada o bloqueada en vez de cruzarla.',
+    ejemplo:
+      'Si todas las alternativas cruzan un encharcamiento en la Calle 26, el sistema calcula un waypoint a un costado y vuelve a pedir la ruta a OSRM.',
+  },
+  {
+    id: 'troncal-transmilenio',
+    termino: 'Troncal de TransMilenio',
+    categoria: 'Rutas',
+    definicion:
+      'Corredor exclusivo por donde circulan los buses articulados del sistema. El modo TransMilenio / SITP prefiere las rutas que pasan cerca de estas troncales.',
+    ejemplo:
+      'Una ruta por la Avenida Caracas o la Autopista Norte tiene más posibilidades de usar una troncal que una ruta por calles locales.',
+  },
+  {
+    id: 'polilinea-geojson',
+    termino: 'Polilínea GeoJSON',
+    categoria: 'Datos',
+    definicion:
+      'Lista ordenada de coordenadas que forma una línea en el mapa. Cada vértice de la polilínea representa un punto real de la calle devuelto por OSRM.',
+    ejemplo:
+      'La ruta segura se dibuja como una polilínea GeoJSON de cientos de vértices que sigue el borde de las calles y no atraviesa edificios.',
+  },
 ];

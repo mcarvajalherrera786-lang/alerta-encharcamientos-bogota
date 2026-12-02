@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { TransformadorGeodesico } from '../domain/geodesia/TransformadorGeodesico';
-import type { Coordenada } from '../domain/geodesia/Coordenada';
+import { Coordenada } from '../domain/geodesia/Coordenada';
 import type { EventoHidrico } from '../domain/eventos/EventoHidrico';
 import {
   DesbordamientoCanal,
@@ -10,7 +10,9 @@ import {
   SumideroObstruido,
 } from '../domain/eventos';
 import type { TramoVial } from '../domain/red/TramoVial';
-import type { ResultadoRuta } from '../domain/red/GrafoVialBogota';
+import type { RutaReal } from '../domain/rutas/RutaReal';
+import { geocodificadorNominatim } from '../domain/rutas';
+import type { PuntoRutaGeo } from '../data/catalogoPuntos';
 
 export interface VistaMapa {
   readonly id: string;
@@ -22,14 +24,19 @@ export interface VistaMapa {
 export interface MapViewProps {
   readonly tramos: TramoVial[];
   readonly eventos: EventoHidrico[];
-  readonly rutaTradicional: ResultadoRuta | null;
-  readonly rutaSegura: ResultadoRuta | null;
+  readonly rutaTradicional: RutaReal | null;
+  readonly rutaSegura: RutaReal | null;
   readonly origen: Coordenada;
   readonly destino: Coordenada;
+  readonly origenEtiqueta?: string;
+  readonly destinoEtiqueta?: string;
   readonly puntoReporte?: Coordenada | null;
   readonly vistaMapa?: VistaMapa | null;
   readonly solicitudEncuadreRuta?: number;
-  readonly onMapClick?: (latitud: number, longitud: number) => void;
+  readonly cotaResolver?: (latitud: number, longitud: number) => number;
+  readonly onEstablecerOrigen?: (punto: PuntoRutaGeo) => void;
+  readonly onEstablecerDestino?: (punto: PuntoRutaGeo) => void;
+  readonly onReportarEnMapa?: (latitud: number, longitud: number) => void;
 }
 
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -221,28 +228,52 @@ function popupTramo(tramo: TramoVial): string {
   `;
 }
 
+function formatearDistancia(metros: number): string {
+  return metros < 1000
+    ? `${metros.toFixed(0)} m`
+    : `${(metros / 1000).toFixed(2)} km`;
+}
+
+function formatearTiempo(minutos: number): string {
+  const total = Math.max(0, Math.round(minutos));
+  if (total < 60) {
+    return `${total} min`;
+  }
+  const horas = Math.floor(total / 60);
+  const resto = total % 60;
+  return `${horas} h ${resto} min`;
+}
+
 function popupRuta(
-  ruta: ResultadoRuta,
+  ruta: RutaReal,
   tipo: 'tradicional' | 'segura',
 ): string {
-  const color = tipo === 'segura' ? '#38bdf8' : '#94a3b8';
+  const color = ruta.color;
   const etiqueta =
-    tipo === 'segura' ? 'Ruta segura en lluvias' : 'Ruta tradicional más corta';
-  const distancia =
-    ruta.distanciaTotalMetros < 1000
-      ? `${ruta.distanciaTotalMetros.toFixed(0)} m`
-      : `${(ruta.distanciaTotalMetros / 1000).toFixed(2)} km`;
+    tipo === 'segura' ? ruta.etiqueta : 'Ruta tradicional por calles reales';
+  const advertencias = ruta.advertencias
+    .map(
+      (advertencia) =>
+        `<p class="hidrico-popup__muted">⚠️ ${escaparHtml(advertencia)}</p>`,
+    )
+    .join('');
 
   return `
     <div class="hidrico-popup">
       <span class="hidrico-popup__tag" style="background:${color}">
         ${escaparHtml(etiqueta)}
       </span>
-      <h3>${distancia}</h3>
-      <p><b>Tramos:</b> ${ruta.tramos.length}</p>
+      <h3>${formatearDistancia(ruta.distanciaTotalMetros)}</h3>
+      <p><b>Modo:</b> ${escaparHtml(ruta.estrategia.etiqueta)} · perfil ${escaparHtml(ruta.estrategia.perfilOSRM)}</p>
+      <p><b>Tiempo estimado:</b> ${formatearTiempo(ruta.tiempoMinutos)}</p>
+      <p><b>Indicaciones:</b> ${ruta.pasos.length}</p>
       <p><b>Eventos activos en ruta:</b> ${ruta.eventosActivos.length}</p>
+      <p><b>Vértices GeoJSON:</b> ${ruta.nodosRuta.length}</p>
+      ${ruta.waypoints.length > 0 ? `<p><b>Puntos de desvío:</b> ${ruta.waypoints.length}</p>` : ''}
+      ${advertencias}
       <p class="hidrico-popup__muted">
-        Línea ${tipo === 'segura' ? 'continua' : 'gris punteada'} · Tipo de ruta: ${tipo === 'segura' ? 'segura' : 'tradicional'}
+        Línea ${tipo === 'segura' ? 'continua y resaltada' : 'gris punteada'} ·
+        Geometría real de OpenStreetMap vía OSRM
       </p>
     </div>
   `;
@@ -255,20 +286,40 @@ export function MapView({
   rutaSegura,
   origen,
   destino,
+  origenEtiqueta = 'Punto de origen',
+  destinoEtiqueta = 'Punto de destino',
   puntoReporte = null,
   vistaMapa = null,
   solicitudEncuadreRuta = 0,
-  onMapClick,
+  cotaResolver,
+  onEstablecerOrigen,
+  onEstablecerDestino,
+  onReportarEnMapa,
 }: MapViewProps) {
   const contenedorRef = useRef<HTMLDivElement | null>(null);
   const mapaRef = useRef<L.Map | null>(null);
   const capaRef = useRef<L.LayerGroup | null>(null);
   const ajusteInicialHecho = useRef(false);
-  const onMapClickRef = useRef(onMapClick);
+  const onEstablecerOrigenRef = useRef(onEstablecerOrigen);
+  const onEstablecerDestinoRef = useRef(onEstablecerDestino);
+  const onReportarEnMapaRef = useRef(onReportarEnMapa);
+  const cotaResolverRef = useRef(cotaResolver);
 
   useEffect(() => {
-    onMapClickRef.current = onMapClick;
-  }, [onMapClick]);
+    onEstablecerOrigenRef.current = onEstablecerOrigen;
+  }, [onEstablecerOrigen]);
+
+  useEffect(() => {
+    onEstablecerDestinoRef.current = onEstablecerDestino;
+  }, [onEstablecerDestino]);
+
+  useEffect(() => {
+    onReportarEnMapaRef.current = onReportarEnMapa;
+  }, [onReportarEnMapa]);
+
+  useEffect(() => {
+    cotaResolverRef.current = cotaResolver;
+  }, [cotaResolver]);
 
   useEffect(() => {
     const contenedor = contenedorRef.current;
@@ -305,7 +356,107 @@ export function MapView({
     ajusteInicialHecho.current = false;
 
     mapa.on('click', (evento: L.LeafletMouseEvent) => {
-      onMapClickRef.current?.(evento.latlng.lat, evento.latlng.lng);
+      const { lat, lng } = evento.latlng;
+
+      let coordenada: Coordenada;
+      try {
+        const cota =
+          cotaResolverRef.current?.(lat, lng) ?? Coordenada.COTA_POR_DEFECTO;
+        coordenada = new Coordenada(lat, lng, cota);
+      } catch {
+        L.popup()
+          .setLatLng(evento.latlng)
+          .setContent(
+            '<div class="map-context-menu map-context-menu--fuera">' +
+              '<strong>Punto fuera de Bogotá</strong>' +
+              '<p>Selecciona una calle dentro del área cubierta por el mapa.</p>' +
+              '</div>',
+          )
+          .openOn(mapa);
+        return;
+      }
+
+      const contenido = document.createElement('div');
+      contenido.className = 'map-context-menu';
+      contenido.innerHTML = `
+        <span class="map-context-menu__eyebrow">Punto seleccionado</span>
+        <p class="map-context-menu__address" data-rol="direccion">
+          Buscando la dirección en OpenStreetMap...
+        </p>
+        <div class="map-context-menu__actions">
+          <button type="button" data-accion="origen">📍 Establecer como Origen</button>
+          <button type="button" data-accion="destino">🏁 Establecer como Destino</button>
+          <button type="button" data-accion="reportar" class="is-danger">⚠️ Reportar Encharcamiento aquí</button>
+        </div>
+        <small class="map-context-menu__coords">${lat.toFixed(5)}, ${lng.toFixed(5)}</small>
+      `;
+
+      const popup = L.popup({
+        className: 'map-context-popup',
+        maxWidth: 310,
+        closeButton: true,
+        autoClose: true,
+        offset: [0, -6],
+      })
+        .setLatLng(evento.latlng)
+        .setContent(contenido)
+        .openOn(mapa);
+
+      L.DomEvent.disableClickPropagation(contenido);
+      L.DomEvent.disableScrollPropagation(contenido);
+
+      const direccionEl = contenido.querySelector<HTMLElement>(
+        '[data-rol="direccion"]',
+      );
+      let nombre = 'Punto en el mapa';
+      let detalle = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+
+      geocodificadorNominatim
+        .reversa(lat, lng)
+        .then((resultado) => {
+          if (!resultado || !popup.isOpen()) {
+            return;
+          }
+          nombre = resultado.nombre;
+          detalle = resultado.direccion;
+          if (direccionEl) {
+            direccionEl.textContent = resultado.direccion;
+          }
+        })
+        .catch(() => {
+          if (direccionEl) {
+            direccionEl.textContent =
+              `${detalle} · dirección no disponible`;
+          }
+        });
+
+      const crearPunto = (): PuntoRutaGeo => ({
+        id: `mapa-${Date.now()}-${Math.round(lat * 100000)}`,
+        nombre,
+        detalle,
+        categoria: 'Mapa',
+        coordenada,
+      });
+
+      contenido
+        .querySelectorAll<HTMLButtonElement>('[data-accion]')
+        .forEach((boton) => {
+          boton.addEventListener('click', (clic) => {
+            clic.preventDefault();
+            clic.stopPropagation();
+            const accion = boton.dataset.accion;
+
+            if (accion === 'reportar') {
+              onReportarEnMapaRef.current?.(lat, lng);
+            } else if (accion === 'origen') {
+              onEstablecerOrigenRef.current?.(crearPunto());
+            } else if (accion === 'destino') {
+              onEstablecerDestinoRef.current?.(crearPunto());
+            }
+
+            popup.close();
+          });
+        });
     });
 
     mapa.on('popupopen', () => {
@@ -449,15 +600,16 @@ export function MapView({
       capa.addLayer(tradicional);
     }
 
-    // 3. Ruta segura: azul continua con halo.
+    // 3. Ruta segura: color del modo, continua y con halo.
     if (rutaSegura && rutaSegura.nodosRuta.length > 1) {
       const puntos = rutaSegura.nodosRuta.map((coordenada) =>
         coordenada.toLatLng(),
       );
+      const colorSegura = rutaSegura.color;
 
       capa.addLayer(
         L.polyline(puntos, {
-          color: '#38bdf8',
+          color: colorSegura,
           weight: 17,
           opacity: 0.16,
           lineCap: 'round',
@@ -467,7 +619,7 @@ export function MapView({
       );
 
       const segura = L.polyline(puntos, {
-        color: '#38bdf8',
+        color: colorSegura,
         weight: 6,
         opacity: 0.98,
         lineCap: 'round',
@@ -553,7 +705,7 @@ export function MapView({
           iconAnchor: [17, 17],
         }),
         zIndexOffset: 1000,
-      }).bindPopup('<b>Nodo de origen</b>'),
+      }).bindPopup(`<b>Origen</b><br/>${escaparHtml(origenEtiqueta)}`),
     );
 
     capa.addLayer(
@@ -565,7 +717,7 @@ export function MapView({
           iconAnchor: [17, 17],
         }),
         zIndexOffset: 1000,
-      }).bindPopup('<b>Nodo de destino</b>'),
+      }).bindPopup(`<b>Destino</b><br/>${escaparHtml(destinoEtiqueta)}`),
     );
 
     if (!ajusteInicialHecho.current && limites.isValid()) {
@@ -582,6 +734,8 @@ export function MapView({
     rutaSegura,
     origen,
     destino,
+    origenEtiqueta,
+    destinoEtiqueta,
     puntoReporte,
   ]);
 
